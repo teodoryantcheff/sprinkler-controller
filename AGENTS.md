@@ -31,6 +31,7 @@ A modern replacement for OpenSprinkler 2.1.8 on a home irrigation Raspberry Pi (
   - Details are in `docs/raspberry-pi.md#power-loss-and-the-sd-card`. `fsck.repair=yes` and root `noatime` were already set on the Pi (checked 2026-11-09).
 - 2026-11-10: built-in local CA removed (code, UI, `/ca.crt`, `[tls] hosts`/`dir`). HTTPS now needs `[tls] cert`/`key`; `deploy/sprinklerpi.toml` has no `[tls]`, so HTTPS is off. No phone had the CA installed. Deployed 2026-11-10 (`bc7c749`, `/api/health` ok, only :80 listening) and `/var/lib/sprinkler/tls` deleted on the Pi. Plan: Let's Encrypt for the public name (port 80 forwarded), not committed to the public repo.
 - Phase status: 0, 1 and Cutover are done, and Shadow was skipped and is closed (see the table in `SPEC.md`). Next is Phase 2 (weather). The spec's 72 h soak test was never run.
+- 2026-12-18: deployed safety fixes (`f79f49e`, Go 1.26.12) to `sprinklerpi`. Verified binary checksum, unchanged config and unit, idle queue and all six health checks on `shiftreg`. Failed shutoff now retries until confirmed, clock sync reconciles daily usage and GPIO contact polarity is read-only in Settings. The accelerated 72-hour test passed across Sofia spring DST. The real-time 72-hour soak remains unrun. No live watering test was performed during this update.
 - Runbook (install, stash, rollback) is in `docs/raspberry-pi.md`; dev server docs are in `docs/development.md`, phone setup in `docs/phone.md`. Remaining open questions are at the end of `SPEC.md`.
 
 ## The live controller — handle with care
