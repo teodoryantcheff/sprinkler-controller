@@ -33,6 +33,7 @@ type App struct {
 	Log            *slog.Logger
 	Started        time.Time
 	Version        string
+	ReleaseDate    string // Git committer date (YYYY-MM-DD), empty without build metadata
 	// ClockSynced reports whether the system clock is set from NTP; nil
 	// means always. Scheduled starts wait for the first sync.
 	ClockSynced func() bool

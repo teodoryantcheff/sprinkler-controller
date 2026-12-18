@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api, cache, loadZones, session, stopLive, type Settings } from '../lib/api.svelte'
-  import { t, setLang } from '../lib/i18n.svelte'
+  import { t, setLang, locale } from '../lib/i18n.svelte'
   import { toast, errMsg, theme, applyTheme, type Theme } from '../lib/ui.svelte'
   import { install, promptInstall } from '../lib/install.svelte'
   import Icon from '../lib/Icon.svelte'
 
   let s = $state<Settings | null>(null)
   let info = $state<Record<string, string | number>>({})
+  const releaseDate = $derived(typeof info.release_date === 'string' ? info.release_date : '')
   let saving = $state(false)
   let curPw = $state('')
   let newPw = $state('')
@@ -345,7 +346,16 @@
   <h2><Icon name="chip" />{t('hardware')}</h2>
   <div class="card small">
     <div>{t('driver')}: <strong>{info.driver}</strong> · {t('outputs')}: {info.outputs}</div>
-    <div class="muted">{t('version')} {info.version} · {info.hostname} · {info.arch} · {info.go}</div>
+    <div class="muted">
+      {t('version')}
+      {info.version}
+      {#if releaseDate}
+        <time datetime={releaseDate}
+          >({new Date(releaseDate).toLocaleDateString(locale(), { dateStyle: 'medium', timeZone: 'UTC' })})</time
+        >
+      {/if}
+      · {info.hostname} · {info.arch} · {info.go}
+    </div>
     <div><a href="/api/docs" target="_blank" rel="noopener">{t('api_docs')}</a></div>
   </div>
 {/if}

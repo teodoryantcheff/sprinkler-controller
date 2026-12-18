@@ -32,7 +32,10 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-var version = "dev"
+var (
+	version     = "dev"
+	releaseDate string
+)
 
 // Config is the small hardware/port file; everything else lives in the DB.
 type Config struct {
@@ -288,6 +291,7 @@ func serve(parent context.Context, args []string, log *slog.Logger) (err error) 
 		return err
 	}
 	a.Version = version
+	a.ReleaseDate = releaseDate
 	a.SnapshotDir, a.SnapshotKeep = cfg.snapshotDir(), cfg.Snapshots.Keep
 	if restored != "" {
 		_ = st.AddEvent(time.Now(), "db_restored", map[string]any{"snapshot": filepath.Base(restored)})

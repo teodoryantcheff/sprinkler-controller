@@ -220,8 +220,10 @@ The first event is sent at once, then one after each change (bursts coalesced ov
 
 ### `GET /api/info`
 
+`release_date` is the version commit's calendar date (`YYYY-MM-DD`), or an empty string when unavailable. Builds can override it with `RELEASE_DATE`.
+
 ```json
-{ "version": "v0.1.0", "driver": "shiftreg", "outputs": 8, "hostname": "sprinklerpi",
+{ "version": "v0.1.0", "release_date": "2026-11-08", "driver": "shiftreg", "outputs": 8, "hostname": "sprinklerpi",
   "go": "go1.26.10", "arch": "arm", "started": "2026-11-08T08:00:00Z" }
 ```
 

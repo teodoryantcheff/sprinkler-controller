@@ -234,6 +234,17 @@ func TestHistoryAndInfoEndpoints(t *testing.T) {
 	}
 }
 
+func TestInfoReleaseDate(t *testing.T) {
+	srv, a, _ := newAppServer(t)
+	a.Version = "f79f49e"
+	a.ReleaseDate = "2026-12-18"
+	c := loggedIn(t, srv.URL)
+	code, info := call(t, c, "GET", srv.URL+"/api/info", "")
+	if code != http.StatusOK || info["version"] != a.Version || info["release_date"] != a.ReleaseDate {
+		t.Fatalf("release metadata: %d %v", code, info)
+	}
+}
+
 func TestSettingsEndpoints(t *testing.T) {
 	srv, _ := newServer(t)
 	c := loggedIn(t, srv.URL)

@@ -479,7 +479,8 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) (any, error) {
 	host, _ := os.Hostname()
 	st := s.app.Runner.Snapshot(s.app.Clock())
 	return map[string]any{
-		"version": s.app.Version, "driver": st.Driver, "outputs": s.outputs, "hostname": host,
+		"version": s.app.Version, "release_date": s.app.ReleaseDate,
+		"driver": st.Driver, "outputs": s.outputs, "hostname": host,
 		"go": runtime.Version(), "arch": runtime.GOARCH, "started": s.app.Started.UTC(),
 		"sensor_normally": s.app.SensorNormally,
 	}, nil
