@@ -84,7 +84,7 @@ export interface Status {
     paused: boolean
     fault: string
     master_on: boolean
-    outputs: boolean[]
+    outputs: boolean[] | null
     driver: string
     running: RunView[]
     queue: RunView[]

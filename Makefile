@@ -62,7 +62,7 @@ hooks:
 	git config core.hooksPath .githooks
 
 check: lint vet test vuln
-	cd web && npm run check
+	cd web && npm run check && npm test
 
 # Local development: import the OpenSprinkler copy, then serve with the sim driver.
 import:

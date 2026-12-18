@@ -253,3 +253,136 @@ func TestPlanUsesWallClock(t *testing.T) {
 		t.Fatalf("lastPlan %v carries a monotonic reading", a.lastPlan)
 	}
 }
+
+func TestSyncReconcilesDailyUsage(t *testing.T) {
+	a, sim, st := setup(t)
+	due := time.Date(2026, 11, 7, 6, 0, 0, 0, sofia)
+	start := due.Add(-time.Hour)
+	end := start.Add(time.Minute)
+	if err := st.InsertRun(&core.Run{ZoneID: 1, PlannedStart: start, Start: &start, End: &end, ActualSeconds: 60, PlannedSeconds: 60, ScalePct: 100, Outcome: core.OutcomeDone}); err != nil {
+		t.Fatal(err)
+	}
+	s, _, _, _ := a.Snapshot()
+	s.DailyCapMinutes = 1
+	if err := st.SaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	synced := false
+	a.ClockSynced = func() bool { return synced }
+	boot := due.Add(-24 * time.Hour)
+	if err := a.Recover(boot); err != nil {
+		t.Fatal(err)
+	}
+	a.PlanTick(boot)
+	a.Runner.Tick(boot)
+	synced = true
+	a.PlanTick(due)
+	a.Runner.Tick(due)
+	if sim.States()[0] {
+		t.Error("re-opened zone already at daily cap after NTP")
+	}
+}
+
+func TestNoStartWhenSkipLookupFails(t *testing.T) {
+	a, sim, st := setup(t)
+	due := time.Date(2026, 11, 7, 6, 0, 0, 0, sofia)
+	a.Clock = func() time.Time { return due.Add(-time.Hour) }
+	if err := a.SetSkip(1, due, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec("ALTER TABLE skips RENAME TO inaccessible"); err != nil {
+		t.Fatal(err)
+	}
+	a.PlanTick(due)
+	if sim.States()[0] {
+		t.Error("opened zone after skips read failed")
+	}
+}
+
+// Exercise every second across the spring DST gap, including three starts,
+// sensor debounce, a manual skip, queue timing, heartbeats and idle backups.
+func TestSimulated72Hours(t *testing.T) {
+	a, sim, st := setup(t)
+	start := time.Date(2027, 3, 27, 0, 0, 0, 0, sofia)
+	now := start
+	a.Clock = func() time.Time { return now }
+	a.SnapshotDir = t.TempDir()
+	if err := a.Recover(now); err != nil {
+		t.Fatal(err)
+	}
+	skip := time.Date(2027, 3, 28, 6, 0, 0, 0, sofia)
+	if err := a.SetSkip(1, skip, true); err != nil {
+		t.Fatal(err)
+	}
+	wet := start.AddDate(0, 0, 2).Add(6*time.Hour - 10*time.Second)
+	var seconds [2]int
+	for i := 0; i < 72*3600; i++ {
+		now = start.Add(time.Duration(i) * time.Second)
+		if now.Equal(wet) {
+			a.SimSensor.SetWet(true)
+		}
+		if now.Equal(wet.Add(time.Hour)) {
+			a.SimSensor.SetWet(false)
+		}
+		a.tick(now)
+		a.Runner.Tick(now)
+		for j, on := range sim.States() {
+			elapsed := i - 6*3600
+			want := (j == 0 && elapsed >= 0 && elapsed < 600) || (j == 1 && elapsed >= 610 && elapsed < 910)
+			if on != want {
+				t.Fatalf("%v output %d on=%t", now, j, on)
+			}
+			if on {
+				seconds[j]++
+			}
+		}
+	}
+	for _, outcome := range []string{core.OutcomeDone, core.OutcomeSkippedUser, core.OutcomeSkippedSensor} {
+		runs, err := st.Runs(store.RunFilter{Outcome: outcome})
+		if err != nil || len(runs) != 2 {
+			t.Fatalf("%s runs %v: %v", outcome, runs, err)
+		}
+	}
+	if n, err := st.ActiveRuns(); err != nil || n != 0 {
+		t.Fatalf("active runs %d: %v", n, err)
+	}
+	if snapshots, err := store.Snapshots(a.SnapshotDir); err != nil || len(snapshots) != 4 {
+		t.Fatalf("snapshots %v: %v", snapshots, err)
+	}
+	t.Logf("259200 ticks through %s, watered %v seconds, two user skips, two sensor skips, four checked snapshots", now, seconds)
+}
+
+func TestManualUsageBeforeSyncCountsOnce(t *testing.T) {
+	for _, offset := range []int{0, -1} {
+		a, sim, st := setup(t)
+		s, _, _, _ := a.Snapshot()
+		s.DailyCapMinutes = 1
+		if err := st.SaveSettings(s); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Reload(); err != nil {
+			t.Fatal(err)
+		}
+		due := time.Date(2027, 4, 10, 6, 0, 0, 0, sofia)
+		boot := due.AddDate(0, 0, offset).Add(-time.Minute)
+		if err := a.Recover(boot); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Runner.Enqueue(boot, []runner.Request{{ZoneID: 1, Seconds: 20, Manual: true}}); err != nil {
+			t.Fatal(err)
+		}
+		for i := 1; i <= 20; i++ {
+			a.Runner.Tick(boot.Add(time.Duration(i) * time.Second))
+		}
+		a.PlanTick(due)
+		for i := 0; i <= 40; i++ {
+			a.Runner.Tick(due.Add(time.Duration(i) * time.Second))
+			if sim.States()[0] != (i < 40) {
+				t.Fatalf("offset %d, expected exactly 40 seconds remaining, tick %d", offset, i)
+			}
+		}
+	}
+}

@@ -227,10 +227,14 @@
           </label>
           <label class="field"
             ><span>{t('normally')}</span>
-            <select bind:value={s.sensor.normally}
-              ><option value="open">{t('normally_open')}</option><option value="closed">{t('normally_closed')}</option
-              ></select
-            >
+            {#if info.sensor_normally}
+              <strong>{t(info.sensor_normally === 'closed' ? 'normally_closed' : 'normally_open')} (GPIO)</strong>
+            {:else}
+              <select bind:value={s.sensor.normally}
+                ><option value="open">{t('normally_open')}</option><option value="closed">{t('normally_closed')}</option
+                ></select
+              >
+            {/if}
           </label>
           <label class="field"
             ><span>{t('sensor_on_delay')}</span><input

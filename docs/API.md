@@ -199,8 +199,8 @@ What the Home screen shows.
 }
 ```
 
-- `runner.outputs` has one entry per output (the physical state). `driver` is `sim`, `shiftreg` or `gpiorelay`.
-- `runner.fault` is non-empty after a valve output failed. All valves are then closed and new runs are refused (`409`) until `POST /api/fault/clear`.
+- `runner.outputs` has one entry per output for the last successful driver write. It is `null` if an all-off write failed and shutdown is unconfirmed. `driver` is `sim`, `shiftreg` or `gpiorelay`.
+- `runner.fault` is non-empty after a valve output failed. The controller retries an unconfirmed shutoff every tick and refuses new runs (`409`) until `POST /api/fault/clear`.
 - Run view `state` is one of `queued`, `waiting` (master valve on-delay) or `running`. `program_id` is `null` for manual runs. `seconds` is the target and `remaining` is what is left.
 - `next` lists the next 3 planned runs that will actually water, from the next 8 days.
 - `rain_delay_until` is `null` when no rain delay is active.
@@ -392,7 +392,7 @@ A one-off run of several zones, queued like a program (not marked manual). Retur
 {}                  // stop all
 ```
 
-Returns the runner state (the `runner` object from `/api/state`).
+Returns the runner state (the `runner` object from `/api/state`). If shutoff is unconfirmed, returns `503` and the controller keeps retrying.
 
 ### `POST /api/pause`, `POST /api/resume`
 
@@ -400,7 +400,7 @@ Pause closes the open valves and holds the queue; resume continues it. No body n
 
 ### `POST /api/fault/clear`
 
-Clears `runner.fault` after an output error, so runs are accepted again. No body needed.
+After an output error, clearing the fault requires a successful all-off write. If the driver still fails, the response is `409` and the fault stays active. No body needed.
 
 ### `POST /api/raindelay`
 
@@ -510,7 +510,7 @@ The body is merged onto the current settings, so you can send only the fields yo
 | `max_open_zones` | 1–16 |
 | `daily_cap_minutes` | 1–1440, per zone per day |
 | `sensor.kind` | `rain` or `soil` |
-| `sensor.normally` | `open` or `closed` |
+| `sensor.normally` | `open` or `closed`. With a GPIO sensor the TOML setting takes precedence and is read-only. `GET /api/info` reports it as `sensor_normally`. |
 | `sensor.on_delay_s`, `sensor.off_delay_s` | 0–86400 |
 | `language` | `en` or `bg` |
 | `controller_on` | `false` stops scheduled programs from starting (manual runs still work) |

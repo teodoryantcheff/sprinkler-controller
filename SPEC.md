@@ -166,7 +166,7 @@ Once a minute the planner turns programs into queued zone runs; the runner then 
 7. **Master valve.** Opens `on_delay` before the first zone that uses it and closes `off_delay` after the last one.
 8. **Manual runs** (Run zone, zone tests) do not queue behind each other: each zone gets its own manual lane, so several can run at once up to the max-zones-open limit, and any beyond it wait for a free slot. While a manual run of a zone is queued or running, scheduled runs of that zone and of its sequential group are paused, and they resume after it (and the zone delay). Stop all clears every queue.
 9. **Limits.** Each zone run is cut at the zone's `max_minutes` (default 60; the longest real runs are 35 min) even if the program asks for more. Migration 2 moved zones still at the old default of 120 to 60, except zones a program runs for longer than 60 min; the importer raises a zone's cap to its longest imported program run.
-10. **Skips.** A future program start can be skipped by hand (Week view). When it comes due nothing waters; its zone runs are logged as `skipped_user`.
+10. **Skips.** A future program start can be skipped by hand (Week view). When it comes due nothing waters; its zone runs are logged as `skipped_user`. If the skip lookup fails, suppress the affected starts and log a program error.
 
 All times are stored in UTC and planned in the configured time zone (`Europe/Sofia`).
 
@@ -269,9 +269,9 @@ A valve is open only while a healthy controller is deliberately running that zon
 | Hang | systemd `WatchdogSec=30`: the runner pings only while its loop is alive; a missed ping kills and restarts the service. Optional Pi hardware watchdog (`/dev/watchdog`) reboots the board if the OS hangs |
 | Long run | Hard cap per zone (`max_minutes`, default 60) and a global cap of 4 h per day per zone |
 | Too many open | Configurable max zones open at once (default 2 + master) |
-| Clock not synced at boot | The Pi has no RTC. Scheduled programs wait until NTP has set the clock once (kernel `adjtimex` state); starts missed meanwhile are skipped, not run late; manual runs still work. A Home banner and `clock_unsynced`/`clock_synced` events show it. Later NTP outages don't hold programs. `[clock] wait_sync = false` turns it off |
+| Clock not synced at boot | The Pi has no RTC. Scheduled programs wait until NTP has set the clock once (kernel `adjtimex` state); starts missed meanwhile are skipped, not run late; manual runs still work. A Home banner and `clock_unsynced`/`clock_synced` events show it. On first sync, reconcile daily caps for the trusted date, counting manual runs since boot once. Later NTP outages don't hold programs. `[clock] wait_sync = false` turns it off |
 | Clock jump | NTP or manual time change by > 5 min re-plans the day; runs are never started twice for the same planned start |
-| GPIO write fails | Retry once, then all-off, log `error`, show a red banner |
+| GPIO write fails | Retry once, then all-off, log `error`, show a red banner. Retry failed all-off every tick and report unknown outputs until successful. Require an all-off write before clearing the fault |
 | Outputs ownership | Exclusive lock on the GPIO lines; the service refuses to start if another process holds them (catches OSPy or old OpenSprinkler still running) |
 | Power loss | SQLite WAL with `synchronous=FULL` (every commit synced); on boot, unfinished runs are closed with outcome `error`, duration up to the last heartbeat (written every 30 s). Settings load key by key, so one damaged value falls back to its default |
 | Damaged database | `PRAGMA quick_check` at start-up. A daily checked snapshot (`VACUUM INTO`, kept 7 days) is taken while idle; a damaged or empty database is moved aside and the newest good snapshot restored (`db_restored` event). With no usable snapshot the service refuses to start (valves off) rather than starting empty |

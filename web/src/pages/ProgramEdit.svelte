@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { editStartRule } from '../lib/schedule'
   import { onMount } from 'svelte'
   import { api, cache, loadPrograms, loadZones, live, type Program, type PlannedRun } from '../lib/api.svelte'
   import { t, type Key } from '../lib/i18n.svelte'
@@ -65,7 +66,7 @@
       const copy: Program = JSON.parse(JSON.stringify(found))
       const b = blank()
       copy.day_rule = { ...b.day_rule, ...copy.day_rule, parity: copy.day_rule.parity || '' }
-      copy.start_rule = { ...b.start_rule, ...copy.start_rule }
+      copy.start_rule = editStartRule(b.start_rule, copy.start_rule)
       p = copy
       if (p.start_rule.kind === 'fixed') rows = (p.start_rule.times || []).map(parseSpec)
       if (p.start_rule.kind === 'repeat') repeatFirst = parseSpec(p.start_rule.first || '05:00')

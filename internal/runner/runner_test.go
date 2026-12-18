@@ -463,3 +463,64 @@ func TestPanicReleasesLock(t *testing.T) {
 	}
 	g.want("00100000")
 }
+
+type brokenOff struct {
+	*hw.Sim
+	broken bool
+}
+
+func (o *brokenOff) AllOff() error {
+	if o.broken {
+		return errors.New("offline")
+	}
+	return o.Sim.AllOff()
+}
+
+func TestUnconfirmedShutoffRetriesUntilSuccess(t *testing.T) {
+	g := newRig(t, nil)
+	o := &brokenOff{g.sim, false}
+	g.r.out = o
+	g.enqueue(Request{ZoneID: 1, Seconds: 60})
+	g.want("10000000")
+	o.broken = true
+	g.sim.Fail = 2 // both Set attempts and the fallback AllOff fail
+	g.r.StopAll(g.now)
+	if g.r.Snapshot(g.now).Fault == "" {
+		t.Fatal("no fault")
+	}
+	if !errors.Is(g.r.ClearFault(g.now), ErrFault) || g.r.Snapshot(g.now).Outputs != nil {
+		t.Fatal("unconfirmed shutoff must stay in fault with unknown outputs")
+	}
+	g.advance(1)
+	o.broken = false
+	g.advance(1)
+	g.want("00000000")
+	if _, ok := g.r.OutputHealth(); ok {
+		t.Fatal("recovered driver still requires acknowledgement")
+	}
+	if err := g.r.ClearFault(g.now); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := g.r.OutputHealth(); !ok {
+		t.Fatal("fault did not clear")
+	}
+	g.want("00000000")
+}
+
+type observeStore struct {
+	*memStore
+	observer func()
+}
+
+func (s observeStore) UpdateRun(r *core.Run) error { s.observer(); return s.memStore.UpdateRun(r) }
+
+func TestStopAllClosesBeforeHistoryWrites(t *testing.T) {
+	g := newRig(t, nil)
+	g.enqueue(Request{ZoneID: 1, Seconds: 60}, Request{ZoneID: 2, Seconds: 60})
+	g.r.store = observeStore{g.st, func() {
+		if g.sim.States()[0] {
+			t.Error("valve still open at DB write")
+		}
+	}}
+	g.r.StopAll(g.now)
+}

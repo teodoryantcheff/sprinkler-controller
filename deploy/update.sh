@@ -75,14 +75,17 @@ echo "    installed: $cur"
 echo "    new:       $got"
 [ "$got" = "$want" ] || echo "    (note: local tree is $want; was dist/ rebuilt?)"
 
-say "Checking that nothing is watering or queued"
-# The new binary reads the live DB read-only (no migrations) as the
-# service user, so the WAL index is readable.
-if ! busy=$(run "sudo -u sprinkler $TMP/sprinkler busy -config $CONF"); then
+check_idle() {
+	say "Checking that nothing is watering or queued"
+	# The new binary reads the live DB read-only (no migrations) as the
+	# service user, so the WAL index is readable.
+	if ! busy=$(run "sudo -u sprinkler $TMP/sprinkler busy -config $CONF"); then
+		echo "    $busy"
+		die "refusing to update: a restart would close the valves. Wait or stop the runs in the UI."
+	fi
 	echo "    $busy"
-	die "refusing to update: a restart would close the valves. Wait or stop the runs in the UI."
-fi
-echo "    $busy"
+}
+check_idle
 
 changed_conf=0 changed_unit=0
 if ! run "cmp -s $TMP/sprinkler.toml $CONF"; then
@@ -106,12 +109,15 @@ if [ $yes = 0 ]; then
 	[ "$a" = y ] || [ "$a" = Y ] || die "aborted"
 fi
 
+# The prompt can stay open indefinitely. Recheck before changing files.
+check_idle
 say "Installing and restarting"
 since=$(run "date +%s")
 run "sudo install -m 0755 $TMP/sprinkler /usr/local/bin/sprinkler"
 [ $changed_conf = 1 ] && run "sudo install -m 0644 $TMP/sprinkler.toml $CONF"
 [ $changed_unit = 1 ] && run "sudo install -m 0644 $TMP/sprinkler.service $UNIT && sudo systemctl daemon-reload"
-run "sudo systemctl restart sprinkler"
+# Check again on the Pi immediately before restart.
+run "sudo -u sprinkler $TMP/sprinkler busy -config $CONF && sudo systemctl restart sprinkler"
 
 say "Waiting for the service (Pi 1: may take ~20 s)"
 for _ in $(seq 1 30); do

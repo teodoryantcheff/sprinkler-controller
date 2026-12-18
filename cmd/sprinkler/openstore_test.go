@@ -69,3 +69,16 @@ func TestOpenStoreRecovers(t *testing.T) {
 		t.Fatalf("snapshots off: %v", err)
 	}
 }
+
+func TestEmptyDatabaseRequiresSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "empty.db")
+	if err := os.WriteFile(db, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, snaps := range []string{"", filepath.Join(dir, "snapshots")} {
+		if _, _, err := openStore(db, snaps, time.Now(), quiet()); !errors.Is(err, store.ErrCorrupt) {
+			t.Fatalf("empty database, snapshots %q: %v", snaps, err)
+		}
+	}
+}

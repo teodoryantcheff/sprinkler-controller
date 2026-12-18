@@ -24,14 +24,15 @@ import (
 
 // App is the running controller.
 type App struct {
-	Store     *store.Store
-	Runner    *runner.Runner
-	Sensor    hw.Input     // nil when no sensor is configured in hardware
-	SimSensor *hw.SimInput // set when the sensor is simulated
-	Clock     func() time.Time
-	Log       *slog.Logger
-	Started   time.Time
-	Version   string
+	Store          *store.Store
+	Runner         *runner.Runner
+	SensorNormally string       // hardware contact polarity from TOML, empty for simulation
+	Sensor         hw.Input     // nil when no sensor is configured in hardware
+	SimSensor      *hw.SimInput // set when the sensor is simulated
+	Clock          func() time.Time
+	Log            *slog.Logger
+	Started        time.Time
+	Version        string
 	// ClockSynced reports whether the system clock is set from NTP; nil
 	// means always. Scheduled starts wait for the first sync.
 	ClockSynced func() bool
@@ -41,6 +42,7 @@ type App struct {
 	SnapshotDir  string
 	SnapshotKeep int
 
+	bootRunID    int64 // newest run before this process accepted requests
 	clockOK      atomic.Bool
 	clockWaiting atomic.Bool
 
@@ -49,6 +51,7 @@ type App struct {
 	snapTry time.Time // last attempt (failures retry hourly)
 	snapErr string
 
+	reloadMu sync.Mutex
 	mu       sync.RWMutex
 	settings core.Settings
 	zones    []core.Zone
@@ -80,6 +83,8 @@ func New(st *store.Store, r *runner.Runner, log *slog.Logger) (*App, error) {
 
 // Reload re-reads zones, programs and settings and reconfigures the runner.
 func (a *App) Reload() error {
+	a.reloadMu.Lock()
+	defer a.reloadMu.Unlock()
 	s, err := a.Store.Settings()
 	if err != nil {
 		return err
@@ -142,18 +147,26 @@ func (a *App) Recover(now time.Time) error {
 		_ = a.Store.AddEvent(now, "crash_recovery", map[string]any{"open_runs": len(open)})
 	}
 	_ = a.Store.AddEvent(now, "boot", map[string]any{"version": a.Version})
-	// Seed the per-zone daily cap with what was already watered today.
-	a.mu.RLock()
-	loc := a.loc
-	a.mu.RUnlock()
-	ln := now.In(loc)
-	midnight := time.Date(ln.Year(), ln.Month(), ln.Day(), 0, 0, 0, 0, loc)
-	used, err := a.Store.ZoneSecondsSince(midnight)
+	// The boot date may be stale. Remember which rows predate this
+	// process so the first trusted reading can correct only that portion.
+	a.bootRunID, err = a.Store.LastRunID()
 	if err != nil {
 		return err
 	}
-	a.Runner.SetDayUsage(ln.Format("2006-01-02"), used)
+	_, used, err := a.bootUsage(now)
+	if err != nil {
+		return err
+	}
+	a.Runner.SeedUsage(used)
 	return nil
+}
+
+func (a *App) bootUsage(now time.Time) (string, map[int64]int, error) {
+	_, _, _, loc := a.Snapshot()
+	ln := now.In(loc)
+	midnight := time.Date(ln.Year(), ln.Month(), ln.Day(), 0, 0, 0, 0, loc)
+	used, err := a.Store.ZoneSecondsThrough(midnight, a.bootRunID)
+	return ln.Format(time.DateOnly), used, err
 }
 
 // Conditions returns blocking/scaling facts at time t.
@@ -176,6 +189,12 @@ func (a *App) clockReady(now time.Time) bool {
 		return true
 	}
 	if a.ClockSynced == nil || a.ClockSynced() {
+		day, used, err := a.bootUsage(now)
+		if err != nil {
+			a.Log.Error("load daily usage before scheduling", "err", err)
+			return false
+		}
+		a.Runner.SetDayUsage(day, used)
 		a.clockOK.Store(true)
 		if a.clockWaiting.Swap(false) {
 			a.Log.Info("clock synced, scheduling programs")
@@ -237,7 +256,10 @@ func (a *App) PlanTick(now time.Time) {
 	}
 	skips, err := a.Store.Skips(from)
 	if err != nil {
-		a.Log.Error("load skips", "err", err)
+		a.Log.Error("hold scheduled starts: cannot load skips", "err", err)
+		_ = a.Store.AddEvent(now, "program_error", map[string]any{"error": "could not check skipped starts", "starts": len(due)})
+		a.Notify()
+		return
 	}
 	for _, s := range due {
 		p := byID[s.ProgramID]
@@ -414,10 +436,10 @@ func (a *App) SensorTick(now time.Time) {
 			kind = "sensor_wet"
 		}
 		a.Log.Info(kind)
-		_ = a.Store.AddEvent(now, kind, map[string]any{"sensor": settings.Sensor.Kind})
 		if raw {
 			a.Runner.Block(now, core.OutcomeSkippedSensor)
 		}
+		_ = a.Store.AddEvent(now, kind, map[string]any{"sensor": settings.Sensor.Kind})
 		a.Notify()
 	}
 	a.checkRainDelay(now)
@@ -438,17 +460,12 @@ func (a *App) SetRainDelay(hours float64) error {
 		return errors.New("rain delay must be 0–720 h")
 	}
 	now := a.Clock()
-	s, err := a.Store.Settings()
-	if err != nil {
-		return err
-	}
-	if hours == 0 {
-		s.RainDelayUntil = nil
-	} else {
+	var until *time.Time
+	if hours > 0 {
 		t := now.Add(time.Duration(hours * float64(time.Hour))).UTC()
-		s.RainDelayUntil = &t
+		until = &t
 	}
-	if err := a.Store.SaveSettings(s); err != nil {
+	if err := a.Store.SaveRainDelay(until); err != nil {
 		return err
 	}
 	_ = a.Store.AddEvent(now, "rain_delay_set", map[string]any{"hours": hours})
@@ -558,13 +575,16 @@ func (a *App) Loop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			now := a.Clock()
-			a.SensorTick(now)
-			a.PlanTick(now)
-			a.PruneTick(now)
-			a.SnapshotTick(now)
+			a.tick(a.Clock())
 		}
 	}
+}
+
+func (a *App) tick(now time.Time) {
+	a.SensorTick(now)
+	a.PlanTick(now)
+	a.PruneTick(now)
+	a.SnapshotTick(now)
 }
 
 // Upcoming returns the planned zone runs between from and until (at most

@@ -108,3 +108,7 @@ deploy/             dev.toml, sprinklerpi.toml (the Pi), systemd unit
 ```
 
 `internal/app` is a package the spec's layout doesn't list. It holds the wiring between planner, runner, store and sensor, so that `cmd/sprinkler` stays thin and the wiring can be tested.
+
+## Safety regression tests
+
+Use Node 24 for the frontend tests. `make check` runs them along with the Go tests and static checks. To replay three days on the simulated driver, run `go test ./internal/app -run '^TestSimulated72Hours$' -count=1 -v`. The test advances the clock one second at a time across the spring time change in Sofia and checks every output. It covers normal watering, skips, a wet sensor and daily snapshots. It does not measure real-time uptime or exercise GPIO.

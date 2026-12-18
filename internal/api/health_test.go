@@ -130,3 +130,52 @@ func TestSkipEndpoint(t *testing.T) {
 		t.Errorf("skip without login: %d", code)
 	}
 }
+
+type blockedDriver struct {
+	*hw.Sim
+	started, release chan struct{}
+}
+
+func (b blockedDriver) Set(states []bool) error {
+	close(b.started)
+	<-b.release
+	return b.Sim.Set(states)
+}
+
+func TestHealthDuringBlockedWrite(t *testing.T) {
+	srv, a, sim := newAppServer(t)
+	driver := blockedDriver{sim, make(chan struct{}), make(chan struct{})}
+	r, err := runner.New(driver, a.Store, time.UTC, a.Log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Runner = r
+	if err := a.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	a.Clock = func() time.Time { return now.Add(time.Minute) }
+	r.Tick(now)
+	done := make(chan error, 1)
+	go func() { _, err := r.Enqueue(now, []runner.Request{{ZoneID: 1, Seconds: 60}}); done <- err }()
+	select {
+	case <-driver.started:
+	case err := <-done:
+		t.Fatalf("driver did not block, enqueue error %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("setup timed out")
+	}
+	client := http.Client{Timeout: 3 * time.Second}
+	response, err := client.Get(srv.URL + "/api/health")
+	close(driver.release)
+	if e := <-done; e != nil {
+		t.Fatal(e)
+	}
+	if err != nil {
+		t.Fatalf("expected 503 while runner stalled, got %v", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 503 {
+		t.Fatalf("expected 503, got %d", response.StatusCode)
+	}
+}

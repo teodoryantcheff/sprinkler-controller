@@ -83,7 +83,12 @@ type Runner struct {
 	masterOffAt time.Time
 	lastStates  []bool
 	fault       string
+	faulted     atomic.Bool // health must not wait on a stalled output write
+	driver      string
+	closed      bool
+	pending     []*core.Run // persist only after changing outputs
 	day         string
+	bootUsage   map[int64]int // provisional pre-boot usage until the first clock sync
 	dayUsed     map[int64]int // seconds watered today per zone, closed segments
 	lastBeat    time.Time
 	lastNow     time.Time
@@ -110,7 +115,7 @@ func New(out hw.Outputs, st Store, loc *time.Location, log *slog.Logger) (*Runne
 	if log == nil {
 		log = slog.Default()
 	}
-	r := &Runner{out: out, store: st, loc: loc, log: log, lanes: map[string]*lane{}, zones: map[int64]core.Zone{}, dayUsed: map[int64]int{}}
+	r := &Runner{out: out, driver: out.Name(), store: st, loc: loc, log: log, lanes: map[string]*lane{}, zones: map[int64]core.Zone{}, dayUsed: map[int64]int{}}
 	if err := out.AllOff(); err != nil {
 		return nil, fmt.Errorf("initial all-off: %w", err)
 	}
@@ -141,15 +146,29 @@ func (r *Runner) Configure(zones []core.Zone, s core.Settings) {
 	}
 }
 
-// SetDayUsage seeds today's watered seconds per zone (from the store at
-// start-up) for the daily cap.
+// SeedUsage applies a provisional cap before the clock is trusted.
+// Called once at startup, before any requests. Takes ownership of used.
+func (r *Runner) SeedUsage(used map[int64]int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.bootUsage = used
+	for id, seconds := range used {
+		r.dayUsed[id] = seconds
+	}
+}
+
+// SetDayUsage installs the pre-boot totals for the trusted day. Preserve
+// closed manual segments accumulated while waiting for the clock.
 func (r *Runner) SetDayUsage(day string, used map[int64]int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	for id, seconds := range r.bootUsage {
+		r.dayUsed[id] -= seconds
+	}
+	r.bootUsage = nil
 	r.day = day
-	r.dayUsed = map[int64]int{}
-	for k, v := range used {
-		r.dayUsed[k] = v
+	for id, seconds := range used {
+		r.dayUsed[id] += seconds
 	}
 }
 
@@ -181,7 +200,7 @@ func (r *Runner) Enqueue(now time.Time, reqs []Request) ([]int64, error) {
 }
 
 func (r *Runner) enqueueLocked(now time.Time, reqs []Request) ([]int64, error) {
-	if r.fault != "" {
+	if r.closed || r.fault != "" {
 		return nil, ErrFault
 	}
 	// Validate everything first so a batch is all-or-nothing.
@@ -193,7 +212,7 @@ func (r *Runner) enqueueLocked(now time.Time, reqs []Request) ([]int64, error) {
 		if q.ZoneID == r.settings.MasterZoneID {
 			return nil, ErrMasterZone
 		}
-		if !z.Enabled && !q.Manual {
+		if !z.Enabled {
 			return nil, ErrZoneDisabled
 		}
 		if q.Seconds < 1 || q.Seconds > 12*3600 {
@@ -300,7 +319,7 @@ func (r *Runner) suspend(it *item, now time.Time) {
 		r.dayUsed[it.zone.ID] += seg
 	}
 	it.state = queued
-	_ = r.store.UpdateRun(&it.run)
+	r.pending = append(r.pending, &it.run)
 }
 
 // ProgramActive reports whether any run of the program is queued or running.
@@ -351,9 +370,7 @@ func (r *Runner) finish(l *lane, idx int, now time.Time, outcome string) {
 		it.run.End = &t
 	}
 	it.run.Outcome = outcome
-	if err := r.store.UpdateRun(&it.run); err != nil {
-		r.log.Error("store run", "err", err)
-	}
+	r.pending = append(r.pending, &it.run)
 	l.items = append(l.items[:idx], l.items[idx+1:]...)
 	if wasOpen {
 		free := now.Add(time.Duration(r.settings.StationDelayS) * time.Second)
@@ -478,11 +495,30 @@ func (r *Runner) Resume(now time.Time) {
 	r.changed()
 }
 
-// ClearFault acknowledges an output failure so runs can be queued again.
-func (r *Runner) ClearFault(now time.Time) {
-	r.locked(func() { r.fault = "" })
-	_ = r.store.AddEvent(now, "fault_cleared", nil)
+// OutputHealth stays available even if a driver call has stalled under mu.
+func (r *Runner) OutputHealth() (driver string, ok bool) {
+	return r.driver, !r.faulted.Load()
+}
+
+// ClearFault requires a fresh successful all-off write before accepting runs.
+func (r *Runner) ClearFault(now time.Time) error {
+	var err error
+	r.locked(func() {
+		if r.fault == "" {
+			return
+		}
+		if r.allOffLocked() != nil {
+			err = ErrFault
+			return
+		}
+		r.fault = ""
+		r.faulted.Store(false)
+	})
 	r.changed()
+	if err == nil {
+		_ = r.store.AddEvent(now, "fault_cleared", nil)
+	}
+	return err
 }
 
 // Tick advances the state machine to now and writes the outputs.
@@ -510,7 +546,7 @@ func (r *Runner) tickLocked(now time.Time) bool {
 	before := r.signature()
 	r.clockStep(now)
 	r.lastNow = now
-	if d := now.In(r.loc).Format("2006-01-02"); d != r.day {
+	if d := now.In(r.loc).Format("2006-01-02"); d != r.day && r.bootUsage == nil {
 		r.day = d
 		r.dayUsed = map[int64]int{}
 	}
@@ -727,6 +763,12 @@ func (r *Runner) applyLocked(now time.Time) {
 	} else {
 		r.masterOn = false
 	}
+	// A failed all-off leaves the hardware state unknown. Never let the
+	// unchanged-state optimization suppress the next attempt.
+	if r.lastStates == nil {
+		_ = r.allOffLocked()
+		return
+	}
 	same := len(states) == len(r.lastStates)
 	for i := range states {
 		same = same && states[i] == r.lastStates[i]
@@ -746,21 +788,33 @@ func (r *Runner) applyLocked(now time.Time) {
 	r.lastStates = states
 }
 
-func (r *Runner) faultLocked(now time.Time, cause error) {
-	r.log.Error("output write failed twice; all off", "err", cause)
-	offErr := r.out.AllOff()
-	r.fault = fmt.Sprintf("Valve output failed: %v", cause)
-	if offErr != nil {
-		r.fault += fmt.Sprintf(" (all-off also failed: %v)", offErr)
+func (r *Runner) allOffLocked() error {
+	if err := r.out.AllOff(); err != nil {
+		r.lastStates = nil
+		r.faulted.Store(true)
+		r.fault = fmt.Sprintf("Valve shutoff unconfirmed: %v", err)
+		return err
 	}
+	if r.lastStates == nil && r.fault != "" {
+		r.fault = "Valve outputs switched off after a failed shutoff. Check the valves before clearing."
+	}
+	r.lastStates = make([]bool, r.out.Count())
+	return nil
+}
+
+func (r *Runner) faultLocked(now time.Time, cause error) {
+	r.log.Error("output write failed twice, attempting all-off", "err", cause)
+	r.faulted.Store(true)
+	r.fault = fmt.Sprintf("Valve output failed: %v", cause)
+	_ = r.allOffLocked()
 	for _, l := range r.lanes {
 		for len(l.items) > 0 {
 			r.finish(l, 0, now, core.OutcomeError)
 		}
 	}
 	r.masterOn = false
-	r.lastStates = make([]bool, r.out.Count())
-	_ = r.store.AddEvent(now, "output_error", map[string]any{"error": cause.Error()})
+	r.masterOffAt = time.Time{}
+	_ = r.store.AddEvent(now, "output_error", map[string]any{"error": r.fault})
 }
 
 // signature summarises what the UI shows, to tell whether a tick changed
@@ -769,6 +823,7 @@ func (r *Runner) signature() string {
 	b := make([]byte, 0, 64)
 	b = strconv.AppendBool(b, r.paused)
 	b = strconv.AppendBool(b, r.masterOn)
+	b = strconv.AppendBool(b, r.lastStates == nil)
 	b = append(b, r.fault...)
 	b = append(b, 0)
 	for _, k := range r.laneKeys() {
@@ -796,19 +851,31 @@ func (r *Runner) locked(f func()) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	f()
+	// In particular StopAll and Block must close the valves before any
+	// synchronous history writes, even for long queues on a slow SD card.
+	pending := r.pending
+	r.pending = nil
+	for _, run := range pending {
+		if err := r.store.UpdateRun(run); err != nil {
+			r.log.Error("store run", "err", err)
+		}
+	}
 }
 
 // Shutdown stops all runs and switches everything off. Call it on exit.
 func (r *Runner) Shutdown(now time.Time) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, l := range r.lanes {
-		for len(l.items) > 0 {
-			r.finish(l, 0, now, core.OutcomeStopped)
+	var err error
+	r.locked(func() {
+		r.closed = true
+		err = r.allOffLocked()
+		for _, l := range r.lanes {
+			for len(l.items) > 0 {
+				r.finish(l, 0, now, core.OutcomeStopped)
+			}
 		}
-	}
-	r.masterOn = false
-	return r.out.AllOff()
+		r.masterOn = false
+	})
+	return err
 }
 
 // Run ticks once a second until ctx is done, then shuts down. A panic

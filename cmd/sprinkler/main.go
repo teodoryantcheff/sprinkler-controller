@@ -107,10 +107,11 @@ func (c Config) snapshotDir() string {
 // error stands: the service stays down with all valves off rather than
 // starting empty, which would open first-time setup to anyone on the LAN.
 func openStore(path, snapDir string, now time.Time, log *slog.Logger) (st *store.Store, restored string, err error) {
-	if fi, serr := os.Stat(path); serr == nil && fi.Size() == 0 && snapDir != "" {
-		// SQLite would treat an empty file as a new database.
-		if snap, _, _ := store.LatestSnapshot(snapDir); snap != "" {
-			err = fmt.Errorf("%w: database file is empty", store.ErrCorrupt)
+	if fi, serr := os.Stat(path); serr == nil && fi.Size() == 0 {
+		// Only a genuinely new installation may create a fresh database.
+		err = fmt.Errorf("%w: database file is empty", store.ErrCorrupt)
+		if snapDir == "" {
+			return nil, "", err
 		}
 	}
 	if err == nil {
@@ -298,6 +299,10 @@ func serve(parent context.Context, args []string, log *slog.Logger) (err error) 
 	case cfg.Inputs.Rain.Sim || (cfg.Outputs.Driver == "sim" && cfg.Inputs.Rain.Pin < 0):
 		a.SimSensor = &hw.SimInput{}
 	case cfg.Inputs.Rain.Pin >= 0:
+		if cfg.Inputs.Rain.Normally != "open" && cfg.Inputs.Rain.Normally != "closed" {
+			return errors.New("inputs.rain.normally must be open or closed")
+		}
+		a.SensorNormally = cfg.Inputs.Rain.Normally
 		in, err := hw.OpenInput(cfg.Outputs.Chip, cfg.Inputs.Rain.Pin, cfg.Inputs.Rain.Normally)
 		if err != nil {
 			return err

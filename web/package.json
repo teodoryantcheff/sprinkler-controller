@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "rm -rf ../internal/api/dist/assets && vite build && node scripts/size.mjs",
+    "test": "node --test scripts/schedule.test.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write ."

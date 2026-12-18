@@ -161,3 +161,26 @@ func TestSnapshotAndRestore(t *testing.T) {
 		t.Fatal("restore without snapshots must fail")
 	}
 }
+
+func TestInvalidCapFallsBackToDefault(t *testing.T) {
+	st := open(t)
+	if err := st.SetRawSetting("daily_cap_minutes", "0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetRawSetting("max_open_zones", "0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetRawSetting("timezone", `"not-a-timezone"`); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := st.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if settings.DailyCapMinutes != core.DefaultSettings().DailyCapMinutes {
+		t.Errorf("damaged cap loaded as %d", settings.DailyCapMinutes)
+	}
+}

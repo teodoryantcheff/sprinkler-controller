@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -319,6 +321,10 @@ func (s *Store) Settings() (core.Settings, error) {
 		if err := json.Unmarshal(one, &next); err != nil {
 			continue // keep the value so far
 		}
+		if err := next.Validate(); err != nil {
+			slog.Warn("ignoring invalid setting", "key", k, "err", err)
+			continue
+		}
 		st = next
 	}
 	return st, nil
@@ -326,18 +332,36 @@ func (s *Store) Settings() (core.Settings, error) {
 
 // SaveSettings writes every field of st.
 func (s *Store) SaveSettings(st core.Settings) error {
+	return s.saveSettings(st, true)
+}
+
+// SavePreferences cannot overwrite a concurrent rain delay change.
+func (s *Store) SavePreferences(st core.Settings) error {
+	return s.saveSettings(st, false)
+}
+
+// SaveRainDelay writes just the rain delay, independent of the settings form.
+func (s *Store) SaveRainDelay(until *time.Time) error {
+	b, err := json.Marshal(until)
+	if err != nil {
+		return err
+	}
+	return s.SetRawSetting("rain_delay_until", string(b))
+}
+
+func (s *Store) saveSettings(st core.Settings, includeDelay bool) error {
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := saveSettingsTx(tx, st); err != nil {
+	if err := saveSettingsTx(tx, st, includeDelay); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func saveSettingsTx(tx *sql.Tx, st core.Settings) error {
+func saveSettingsTx(tx *sql.Tx, st core.Settings, includeDelay bool) error {
 	b, err := json.Marshal(st)
 	if err != nil {
 		return err
@@ -345,6 +369,9 @@ func saveSettingsTx(tx *sql.Tx, st core.Settings) error {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(b, &m); err != nil {
 		return err
+	}
+	if !includeDelay {
+		delete(m, "rain_delay_until")
 	}
 	for k, v := range m {
 		if _, err := tx.Exec("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", k, string(v)); err != nil {
@@ -670,9 +697,21 @@ func (s *Store) OpenRuns() ([]core.Run, error) {
 	return out, rows.Err()
 }
 
+// LastRunID marks the boundary between previous boots and new manual runs.
+func (s *Store) LastRunID() (int64, error) {
+	var id int64
+	err := s.DB.QueryRow("SELECT COALESCE(MAX(id), 0) FROM runs").Scan(&id)
+	return id, err
+}
+
 // ZoneSecondsSince sums actual watering per zone since t (for the daily cap).
 func (s *Store) ZoneSecondsSince(t time.Time) (map[int64]int, error) {
-	rows, err := s.DB.Query("SELECT zone_id, SUM(actual_seconds) FROM runs WHERE start >= ? GROUP BY zone_id", unix(t))
+	return s.ZoneSecondsThrough(t, math.MaxInt64)
+}
+
+// ZoneSecondsThrough excludes later runs already accounted for by the runner.
+func (s *Store) ZoneSecondsThrough(t time.Time, lastID int64) (map[int64]int, error) {
+	rows, err := s.DB.Query("SELECT zone_id, SUM(actual_seconds) FROM runs WHERE start >= ? AND id <= ? GROUP BY zone_id", unix(t), lastID)
 	if err != nil {
 		return nil, err
 	}
@@ -897,18 +936,28 @@ func (b *Backup) Validate(outputs int) error {
 		return fmt.Errorf("settings: %w", err)
 	}
 	zones := map[int64]bool{}
+	used := map[int]bool{}
 	for i := range b.Zones {
 		z := &b.Zones[i]
 		if err := z.Validate(outputs); err != nil {
 			return fmt.Errorf("zone %q: %w", z.Name, err)
 		}
+		if zones[z.ID] || used[z.OutputIndex] {
+			return fmt.Errorf("zone %q: duplicate zone ID or output", z.Name)
+		}
+		used[z.OutputIndex] = true
 		zones[z.ID] = true
 	}
 	if b.Settings.MasterZoneID != 0 && !zones[b.Settings.MasterZoneID] {
 		return errors.New("settings: master zone does not exist")
 	}
+	programs := map[int64]bool{}
 	for i := range b.Programs {
 		p := &b.Programs[i]
+		if programs[p.ID] {
+			return fmt.Errorf("program %q: duplicate program ID", p.Name)
+		}
+		programs[p.ID] = true
 		if err := p.Validate(); err != nil {
 			return fmt.Errorf("program %q: %w", p.Name, err)
 		}
@@ -959,7 +1008,7 @@ func (s *Store) Restore(ctx context.Context, b Backup, outputs int) error {
 			}
 		}
 	}
-	if err := saveSettingsTx(tx, b.Settings); err != nil {
+	if err := saveSettingsTx(tx, b.Settings, true); err != nil {
 		return err
 	}
 	return tx.Commit()

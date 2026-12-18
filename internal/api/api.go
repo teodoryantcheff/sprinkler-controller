@@ -481,6 +481,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) (any, error) {
 	return map[string]any{
 		"version": s.app.Version, "driver": st.Driver, "outputs": s.outputs, "hostname": host,
 		"go": runtime.Version(), "arch": runtime.GOARCH, "started": s.app.Started.UTC(),
+		"sensor_normally": s.app.SensorNormally,
 	}, nil
 }
 
@@ -650,7 +651,9 @@ func (s *Server) upcoming(w http.ResponseWriter, r *http.Request) (any, error) {
 		days = 7
 	}
 	now := s.app.Clock()
-	runs := s.app.Upcoming(now, now.Add(time.Duration(days)*24*time.Hour), 0)
+	_, _, _, loc := s.app.Snapshot()
+	until := now.In(loc).AddDate(0, 0, days)
+	runs := s.app.Upcoming(now, until, 0)
 	if runs == nil {
 		runs = []schedule.PlannedRun{}
 	}
@@ -723,9 +726,9 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		fail()
 	}
 
-	st := s.app.Runner.Snapshot(now)
-	h.Checks["outputs"] = map[string]any{"ok": st.Fault == "", "driver": st.Driver}
-	if st.Fault != "" {
+	driver, outputsOK := s.app.Runner.OutputHealth()
+	h.Checks["outputs"] = map[string]any{"ok": outputsOK, "driver": driver}
+	if !outputsOK {
 		fail()
 	}
 
@@ -822,7 +825,11 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) (any, error) {
 	default:
 		s.app.Runner.StopAll(now)
 	}
-	return s.app.Runner.Snapshot(now), nil
+	state := s.app.Runner.Snapshot(now)
+	if state.Outputs == nil && state.Fault != "" {
+		return nil, httpError{http.StatusServiceUnavailable, state.Fault}
+	}
+	return state, nil
 }
 
 func (s *Server) pause(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -836,8 +843,7 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request) (any, error) {
 }
 
 func (s *Server) clearFault(w http.ResponseWriter, r *http.Request) (any, error) {
-	s.app.Runner.ClearFault(s.app.Clock())
-	return nil, nil
+	return nil, s.app.Runner.ClearFault(s.app.Clock())
 }
 
 func (s *Server) rainDelay(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -924,19 +930,29 @@ func (s *Server) eventLog(w http.ResponseWriter, r *http.Request) (any, error) {
 // ---- settings and backup
 
 func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) (any, error) {
-	return s.app.Store.Settings()
+	st, err := s.app.Store.Settings()
+	if s.app.SensorNormally != "" {
+		st.Sensor.Normally = s.app.SensorNormally
+	}
+	return st, err
 }
 
 func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) (any, error) {
-	cur, err := s.app.Store.Settings()
+	st, err := s.app.Store.Settings()
 	if err != nil {
 		return nil, err
 	}
-	st := cur
-	if err := decode(r, &st); err != nil {
+	// Shadow the read-only field, including stale timestamps from older clients.
+	body := struct {
+		*core.Settings
+		RainDelayUntil json.RawMessage `json:"rain_delay_until"`
+	}{Settings: &st}
+	if err := decode(r, &body); err != nil {
 		return nil, err
 	}
-	st.RainDelayUntil = cur.RainDelayUntil // changed through /api/raindelay only
+	if s.app.SensorNormally != "" {
+		st.Sensor.Normally = s.app.SensorNormally
+	}
 	if err := st.Validate(); err != nil {
 		return nil, bad("%v", err)
 	}
@@ -945,11 +961,14 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) (any, error
 			return nil, bad("master zone does not exist")
 		}
 	}
-	if err := s.app.Store.SaveSettings(st); err != nil {
+	if err := s.app.Store.SavePreferences(st); err != nil {
 		return nil, err
 	}
 	_ = s.app.Store.AddEvent(s.app.Clock(), "settings_changed", nil)
-	return st, s.app.Reload()
+	if err := s.app.Reload(); err != nil {
+		return nil, err
+	}
+	return s.getSettings(w, r)
 }
 
 func (s *Server) backup(w http.ResponseWriter, r *http.Request) (any, error) {

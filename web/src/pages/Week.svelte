@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { localDateKey, weekDates } from '../lib/schedule'
   import { onMount } from 'svelte'
   import { api, cache, live, loadPrograms, loadZones, type PlannedRun } from '../lib/api.svelte'
   import { t, locale, type Key } from '../lib/i18n.svelte'
@@ -43,7 +44,7 @@
     return () => clearInterval(id)
   })
 
-  const dayKey = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: tz })
+  const dayKey = (ms: number) => localDateKey(ms, tz)
   function minuteOfDay(ms: number) {
     const [h, m] = new Date(ms)
       .toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false })
@@ -95,20 +96,17 @@
   const days = $derived.by(() => {
     const now = live.status ? Date.parse(live.status.now) : Date.now()
     const out: { key: string; label: string; starts: Start[]; seconds: number }[] = []
-    for (let i = 0; i < 7; i++) {
-      const ms = now + i * 86400000
-      const key = dayKey(ms)
-      if (out.some((d) => d.key === key)) continue
+    for (const [i, key] of weekDates(dayKey(now)).entries()) {
       const label =
         i === 0
           ? t('today')
           : i === 1
             ? t('tomorrow')
-            : new Date(ms).toLocaleDateString(locale(), {
+            : new Date(key).toLocaleDateString(locale(), {
                 weekday: 'long',
                 day: 'numeric',
                 month: 'short',
-                timeZone: tz,
+                timeZone: 'UTC',
               })
       const ss = starts.filter((s) => dayKey(s.from) === key)
       const seconds = ss

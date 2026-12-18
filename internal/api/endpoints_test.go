@@ -336,3 +336,70 @@ func TestLogoutAndStream(t *testing.T) {
 		t.Errorf("state after logout: %d", code)
 	}
 }
+
+func TestStaleSettingsCannotShortenRainDelay(t *testing.T) {
+	s, _ := newServer(t)
+	c := loggedIn(t, s.URL)
+	delay := func(h int) any {
+		code, v := call(t, c, "POST", s.URL+"/api/raindelay", fmt.Sprintf("{\"hours\":%d}", h))
+		if code != 200 {
+			t.Fatal(v)
+		}
+		return v["rain_delay_until"]
+	}
+	old := delay(1)
+	want := delay(24)
+	code, v := call(t, c, "PUT", s.URL+"/api/settings", fmt.Sprintf("{\"rain_delay_until\":%q,\"device_name\":\"Lawn\"}", old))
+	if code != 200 {
+		t.Fatal(v)
+	}
+	_, saved := call(t, c, "GET", s.URL+"/api/settings", "")
+	if got := saved["rain_delay_until"]; got != want {
+		t.Errorf("saved %v, want %v", got, want)
+	}
+}
+
+func TestManualRunRejectsDisabledZone(t *testing.T) {
+	s, sim := newServer(t)
+	c := loggedIn(t, s.URL)
+	code, v := call(t, c, "PUT", s.URL+"/api/zones/1", `{"name":"Lawn","enabled":false,"output_index":0,"max_minutes":60}`)
+	if code != 200 {
+		t.Fatal(v)
+	}
+	code, _ = call(t, c, "POST", s.URL+"/api/run/zone", `{"zone_id":1,"seconds":60}`)
+	if code != 400 || sim.States()[0] {
+		t.Errorf("disabled zone status=%d, open=%v", code, sim.States()[0])
+	}
+}
+
+func TestRestoreRejectsDuplicateOutputBeforeStop(t *testing.T) {
+	s, sim := newServer(t)
+	c := loggedIn(t, s.URL)
+	code, b := call(t, c, "GET", s.URL+"/api/backup", "")
+	if code != 200 {
+		t.Fatal(b)
+	}
+	b["zones"] = append(b["zones"].([]any), map[string]any{"id": 2, "output_index": 0, "max_minutes": 60, "name": "Duplicate"})
+	body, err := json.Marshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _ = call(t, c, "POST", s.URL+"/api/run/zone", `{"zone_id":1,"seconds":60}`)
+	if code != 200 || !sim.States()[0] {
+		t.Fatal("precondition")
+	}
+	code, _ = call(t, c, "POST", s.URL+"/api/restore", string(body))
+	if code != 400 || !sim.States()[0] {
+		t.Errorf("bad backup status=%d, still watering=%v", code, sim.States()[0])
+	}
+}
+
+func TestHardwareContactOverridesPreference(t *testing.T) {
+	s, a, _ := newAppServer(t)
+	a.SensorNormally = "closed"
+	c := loggedIn(t, s.URL)
+	code, st := call(t, c, "PUT", s.URL+"/api/settings", `{"sensor":{"normally":"open","enabled":true}}`)
+	if code != 200 || st["sensor"].(map[string]any)["normally"] != "closed" {
+		t.Fatalf("contact must reflect hardware: %d %v", code, st)
+	}
+}
