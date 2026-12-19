@@ -1,4 +1,4 @@
-import type { StartRule } from './api.svelte'
+import type { StartRule, Status, RunView } from './api.svelte'
 
 // The API omits zero-valued numbers. New-program defaults must not change
 // the active rule of an existing program on a rename.
@@ -29,4 +29,19 @@ export function weekDates(first: string): string[] {
     date.setUTCDate(date.getUTCDate() + 1)
     return key
   })
+}
+
+// A runner lane can be waiting for its master valve or a free slot.
+// Only entries in the running state belong in the watering countdown.
+export function displayRuns(runner?: Status['runner']) {
+  const lanes = runner?.running ?? []
+  return {
+    active: lanes.filter((r) => r.state === 'running'),
+    queued: [...lanes.filter((r) => r.state !== 'running'), ...(runner?.queue ?? [])],
+  }
+}
+
+export function remainingSeconds(run: RunView, serverNow: number) {
+  if (run.state !== 'running') return run.remaining
+  return Math.min(run.remaining, Math.max(0, Math.ceil((Date.parse(run.est_end) - serverNow) / 1000)))
 }

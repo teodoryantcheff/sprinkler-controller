@@ -84,12 +84,9 @@ export function daySummary(p: Program): string {
   return s
 }
 
-export function programSummary(p: Program, zones: Zone[]): string {
+export function zoneSummary(p: Program, zones: Zone[]): string {
   const zn = (id: number) => zones.find((z) => z.id === id)?.name ?? `#${id}`
-  const z = p.zones.map((pz) => `${zn(pz.zone_id)} ${minutes(pz.seconds)}`).join(' → ')
-  const start = startSummary(p.start_rule)
-  const at = /^\d/.test(start) ? t('at') : t('at_sun')
-  return `${daySummary(p)} ${at} ${start} · ${z}`
+  return p.zones.map((pz) => `${zn(pz.zone_id)} ${minutes(pz.seconds)}`).join(' → ')
 }
 
 export function zoneName(zones: Zone[], id: number): string {

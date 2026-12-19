@@ -5,6 +5,7 @@
   import { t, locale, type Key } from '../lib/i18n.svelte'
   import { dur, clock, zoneName, programName } from '../lib/format'
   import { toast, errMsg, go } from '../lib/ui.svelte'
+  import Sunrise from '../lib/Sunrise.svelte'
   import Icon from '../lib/Icon.svelte'
 
   // One program start: the zone runs it expands to, and the time window
@@ -155,11 +156,11 @@
   }
 </script>
 
+<Sunrise title={t('programs')} />
 <header class="top">
-  <h1>{t('week')}</h1>
   <div class="seg" role="group">
-    <button aria-pressed="false" onclick={() => go('/programs')}><Icon name="list" size={20} />{t('list_view')}</button>
-    <button aria-pressed="true"><Icon name="calendar" size={20} />{t('week')}</button>
+    <button aria-pressed="false" onclick={() => go('/programs')}>{t('list_view')}</button>
+    <button aria-pressed="true">{t('week')}</button>
   </div>
 </header>
 

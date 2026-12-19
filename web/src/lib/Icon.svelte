@@ -2,6 +2,8 @@
   // Inline 24×24 stroke icons. Kept in-repo (no icon font, no CDN) so the
   // bundle stays small and works offline on the Pi.
   const P = {
+    leaf: 'M4 18C0 7 13 6 20 3c1 14-6 19-16 15zm-2 3 12-11',
+    right: 'M9 5l7 7-7 7',
     home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
     calendar: 'M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 13h3v3H8z',
     droplet: 'M12 3c-4 6-7 9-7 13a7 7 0 0 0 14 0c0-4-3-7-7-13z',

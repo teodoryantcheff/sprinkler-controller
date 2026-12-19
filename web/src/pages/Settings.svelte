@@ -4,11 +4,13 @@
   import { t, setLang, locale } from '../lib/i18n.svelte'
   import { toast, errMsg, theme, applyTheme, type Theme } from '../lib/ui.svelte'
   import { install, promptInstall } from '../lib/install.svelte'
+  import Sunrise from '../lib/Sunrise.svelte'
   import Icon from '../lib/Icon.svelte'
 
   let s = $state<Settings | null>(null)
   let info = $state<Record<string, string | number>>({})
   const releaseDate = $derived(typeof info.release_date === 'string' ? info.release_date : '')
+  let dirty = $state(false)
   let saving = $state(false)
   let curPw = $state('')
   let newPw = $state('')
@@ -46,6 +48,7 @@
         daily_cap_minutes: num(s.daily_cap_minutes),
         sensor: { ...s.sensor, on_delay_s: num(s.sensor.on_delay_s), off_delay_s: num(s.sensor.off_delay_s) },
       })
+      dirty = false
       setLang(s!.language)
       session.deviceName = s!.device_name
       toast(t('saved'))
@@ -60,6 +63,7 @@
     navigator.geolocation?.getCurrentPosition(
       (p) => {
         if (s) {
+          dirty = true
           s.lat = Math.round(p.coords.latitude * 1e5) / 1e5
           s.lon = Math.round(p.coords.longitude * 1e5) / 1e5
         }
@@ -98,264 +102,415 @@
   }
 </script>
 
-<header class="top">
-  <h1>{t('settings')}</h1>
-  <button class="ghost" onclick={logout}><Icon name="logout" />{t('logout')}</button>
-</header>
-
+<Sunrise title={t('settings')} />
 {#if !s}
   <p class="muted">{t('loading')}</p>
 {:else}
-  <form onsubmit={save} class="stack">
-    <h2><Icon name="chip" />{t('device')}</h2>
-    <div class="card stack">
-      <label class="field"><span>{t('device_name')}</span><input bind:value={s.device_name} maxlength="40" /></label>
-      <div class="grid2">
+  <form
+    onsubmit={save}
+    oninput={(e) => {
+      if ((e.target as HTMLElement).id !== 'palette') dirty = true
+    }}
+  >
+    <details class="feature setting">
+      <summary
+        ><Icon name="leaf" size={21} /><strong class="grow">{s.device_name || t('device')}</strong><span
+          class="muted small">{s.controller_on ? t('enabled') : t('disabled')}</span
+        ><Icon name="right" size={16} /></summary
+      >
+      <div class="card stack">
+        <label class="field"><span>{t('device_name')}</span><input bind:value={s.device_name} maxlength="40" /></label>
+        <label class="check"><input type="checkbox" bind:checked={s.controller_on} />{t('controller_on')}</label>
+      </div>
+    </details>
+
+    <details class="setting">
+      <summary
+        ><Icon name="pin" size={21} /><strong class="grow">{t('location')}</strong><span class="muted small"
+          >{s.timezone}</span
+        ><Icon name="right" size={16} /></summary
+      >
+      <div class="card stack">
+        <div class="grid2">
+          <label class="field"
+            ><span>{t('latitude')}</span><input
+              type="number"
+              step="any"
+              min="-90"
+              max="90"
+              bind:value={s.lat}
+              style="width:100%"
+            /></label
+          >
+          <label class="field"
+            ><span>{t('longitude')}</span><input
+              type="number"
+              step="any"
+              min="-180"
+              max="180"
+              bind:value={s.lon}
+              style="width:100%"
+            /></label
+          >
+        </div>
+        <div><button type="button" onclick={locate}><Icon name="locate" />{t('use_my_location')}</button></div>
         <label class="field"
-          ><span>{t('language')}</span>
-          <select bind:value={s.language}
-            ><option value="en">English</option><option value="bg">Български</option></select
+          ><span>{t('timezone')}</span>
+          <select bind:value={s.timezone}
+            >{#each timezones as z}<option>{z}</option>{/each}</select
           >
         </label>
+      </div>
+    </details>
+
+    <details class="setting">
+      <summary
+        ><Icon name="droplet" size={21} /><strong class="grow">{t('watering')}</strong><span class="muted small"
+          >{s.watering_level_pct}%</span
+        ><Icon name="right" size={16} /></summary
+      >
+      <div class="card stack">
+        <div class="grid2">
+          <label class="field"
+            ><span>{t('watering_level')} (%)</span><input
+              type="number"
+              min="0"
+              max="250"
+              bind:value={s.watering_level_pct}
+              style="width:100%"
+            /></label
+          >
+          <label class="field"
+            ><span>{t('zone_delay')}</span><input
+              type="number"
+              min="0"
+              max="600"
+              bind:value={s.station_delay_s}
+              style="width:100%"
+            /></label
+          >
+        </div>
+        <label class="field"
+          ><span>{t('master')}</span>
+          <select bind:value={s.master_zone_id}>
+            <option value={0}>{t('none')}</option>
+            {#each zones as z}<option value={z.id}>{z.output_index + 1}. {z.name}</option>{/each}
+          </select>
+        </label>
+        {#if s.master_zone_id}
+          <div class="grid2">
+            <label class="field"
+              ><span>{t('on_delay')}</span><input
+                type="number"
+                min="0"
+                max="600"
+                bind:value={s.master_on_delay_s}
+                style="width:100%"
+              /></label
+            >
+            <label class="field"
+              ><span>{t('off_delay')}</span><input
+                type="number"
+                min="0"
+                max="600"
+                bind:value={s.master_off_delay_s}
+                style="width:100%"
+              /></label
+            >
+          </div>
+        {/if}
+      </div>
+    </details>
+
+    <details class="setting">
+      <summary
+        ><Icon name="sensor" size={21} /><strong class="grow">{t('sensor_settings')}</strong><span class="muted small"
+          >{s.sensor.enabled ? t(s.sensor.kind === 'soil' ? 'soil' : 'rain') : t('disabled')}</span
+        ><Icon name="right" size={16} /></summary
+      >
+      <div class="card stack">
+        <label class="check"><input type="checkbox" bind:checked={s.sensor.enabled} />{t('sensor_enabled')}</label>
+        {#if s.sensor.enabled}
+          <div class="grid2">
+            <label class="field"
+              ><span>{t('kind')}</span>
+              <select bind:value={s.sensor.kind}
+                ><option value="rain">{t('rain')}</option><option value="soil">{t('soil')}</option></select
+              >
+            </label>
+            <label class="field"
+              ><span>{t('normally')}</span>
+              {#if info.sensor_normally}
+                <strong>{t(info.sensor_normally === 'closed' ? 'normally_closed' : 'normally_open')} (GPIO)</strong>
+              {:else}
+                <select bind:value={s.sensor.normally}
+                  ><option value="open">{t('normally_open')}</option><option value="closed"
+                    >{t('normally_closed')}</option
+                  ></select
+                >
+              {/if}
+            </label>
+            <label class="field"
+              ><span>{t('sensor_on_delay')}</span><input
+                type="number"
+                min="0"
+                max="86400"
+                bind:value={s.sensor.on_delay_s}
+                style="width:100%"
+              /></label
+            >
+            <label class="field"
+              ><span>{t('sensor_off_delay')}</span><input
+                type="number"
+                min="0"
+                max="86400"
+                bind:value={s.sensor.off_delay_s}
+                style="width:100%"
+              /></label
+            >
+          </div>
+        {/if}
+      </div>
+    </details>
+
+    <details class="setting">
+      <summary
+        ><Icon name="shield" size={21} /><strong class="grow">{t('safety')}</strong><span class="muted small"
+          >{s.max_open_zones} · {s.daily_cap_minutes} {t('min')}</span
+        ><Icon name="right" size={16} /></summary
+      >
+      <div class="card stack">
+        <div class="grid2">
+          <label class="field"
+            ><span>{t('max_open')}</span><input
+              type="number"
+              min="1"
+              max="16"
+              bind:value={s.max_open_zones}
+              style="width:100%"
+            /></label
+          >
+          <label class="field"
+            ><span>{t('daily_cap')}</span><input
+              type="number"
+              min="1"
+              max="1440"
+              bind:value={s.daily_cap_minutes}
+              style="width:100%"
+            /></label
+          >
+        </div>
+      </div>
+    </details>
+
+    <h2>{t('app_system')}</h2>
+    <details class="setting">
+      <summary
+        ><Icon name="sun" size={21} /><strong class="grow">{t('theme')}</strong><span class="muted small"
+          >{t(theme.value === 'auto' ? 'theme_auto' : theme.value === 'dark' ? 'theme_dark' : 'theme_light')}</span
+        ><Icon name="right" size={16} /></summary
+      >
+      <div class="card stack">
         <label class="field"
           ><span>{t('theme')}</span>
-          <select value={theme.value} onchange={(e) => applyTheme((e.target as HTMLSelectElement).value as Theme)}>
+          <select
+            id="palette"
+            value={theme.value}
+            onchange={(e) => applyTheme((e.target as HTMLSelectElement).value as Theme)}
+          >
             <option value="auto">{t('theme_auto')}</option><option value="light">{t('theme_light')}</option><option
               value="dark">{t('theme_dark')}</option
             >
           </select>
         </label>
       </div>
-      <label class="check"><input type="checkbox" bind:checked={s.controller_on} />{t('controller_on')}</label>
-    </div>
+    </details>
 
-    <h2><Icon name="pin" />{t('location')}</h2>
-    <div class="card stack">
-      <div class="grid2">
+    <details class="setting">
+      <summary
+        ><Icon name="globe" size={21} /><strong class="grow">{t('language')}</strong><span class="muted small"
+          >{s.language === 'bg' ? 'Български' : 'English'}</span
+        ><Icon name="right" size={16} /></summary
+      >
+      <div class="card stack">
         <label class="field"
-          ><span>{t('latitude')}</span><input
-            type="number"
-            step="any"
-            min="-90"
-            max="90"
-            bind:value={s.lat}
-            style="width:100%"
-          /></label
-        >
-        <label class="field"
-          ><span>{t('longitude')}</span><input
-            type="number"
-            step="any"
-            min="-180"
-            max="180"
-            bind:value={s.lon}
-            style="width:100%"
-          /></label
-        >
+          ><span>{t('language')}</span>
+          <select bind:value={s.language}
+            ><option value="en">English</option><option value="bg">Български</option></select
+          >
+        </label>
       </div>
-      <div><button type="button" onclick={locate}><Icon name="locate" />{t('use_my_location')}</button></div>
-      <label class="field"
-        ><span>{t('timezone')}</span>
-        <select bind:value={s.timezone}
-          >{#each timezones as z}<option>{z}</option>{/each}</select
-        >
-      </label>
-    </div>
+    </details>
 
-    <h2><Icon name="droplet" />{t('watering')}</h2>
-    <div class="card stack">
-      <div class="grid2">
-        <label class="field"
-          ><span>{t('watering_level')} (%)</span><input
-            type="number"
-            min="0"
-            max="250"
-            bind:value={s.watering_level_pct}
-            style="width:100%"
-          /></label
-        >
-        <label class="field"
-          ><span>{t('zone_delay')}</span><input
-            type="number"
-            min="0"
-            max="600"
-            bind:value={s.station_delay_s}
-            style="width:100%"
-          /></label
-        >
+    <details class="setting">
+      <summary
+        ><Icon name="shield" size={21} /><strong class="grow">{t('access')}</strong><Icon
+          name="right"
+          size={16}
+        /></summary
+      >
+      <div class="card stack">
+        <label class="check"><input type="checkbox" bind:checked={s.lan_no_login} />{t('lan_no_login')}</label>
       </div>
-      <label class="field"
-        ><span>{t('master')}</span>
-        <select bind:value={s.master_zone_id}>
-          <option value={0}>{t('none')}</option>
-          {#each zones as z}<option value={z.id}>{z.output_index + 1}. {z.name}</option>{/each}
-        </select>
-      </label>
-      {#if s.master_zone_id}
-        <div class="grid2">
-          <label class="field"
-            ><span>{t('on_delay')}</span><input
-              type="number"
-              min="0"
-              max="600"
-              bind:value={s.master_on_delay_s}
-              style="width:100%"
-            /></label
-          >
-          <label class="field"
-            ><span>{t('off_delay')}</span><input
-              type="number"
-              min="0"
-              max="600"
-              bind:value={s.master_off_delay_s}
-              style="width:100%"
-            /></label
-          >
-        </div>
-      {/if}
-    </div>
-
-    <h2><Icon name="sensor" />{t('sensor_settings')}</h2>
-    <div class="card stack">
-      <label class="check"><input type="checkbox" bind:checked={s.sensor.enabled} />{t('sensor_enabled')}</label>
-      {#if s.sensor.enabled}
-        <div class="grid2">
-          <label class="field"
-            ><span>{t('kind')}</span>
-            <select bind:value={s.sensor.kind}
-              ><option value="rain">{t('rain')}</option><option value="soil">{t('soil')}</option></select
-            >
-          </label>
-          <label class="field"
-            ><span>{t('normally')}</span>
-            {#if info.sensor_normally}
-              <strong>{t(info.sensor_normally === 'closed' ? 'normally_closed' : 'normally_open')} (GPIO)</strong>
-            {:else}
-              <select bind:value={s.sensor.normally}
-                ><option value="open">{t('normally_open')}</option><option value="closed">{t('normally_closed')}</option
-                ></select
-              >
-            {/if}
-          </label>
-          <label class="field"
-            ><span>{t('sensor_on_delay')}</span><input
-              type="number"
-              min="0"
-              max="86400"
-              bind:value={s.sensor.on_delay_s}
-              style="width:100%"
-            /></label
-          >
-          <label class="field"
-            ><span>{t('sensor_off_delay')}</span><input
-              type="number"
-              min="0"
-              max="86400"
-              bind:value={s.sensor.off_delay_s}
-              style="width:100%"
-            /></label
-          >
-        </div>
-      {/if}
-    </div>
-
-    <h2><Icon name="shield" />{t('safety')}</h2>
-    <div class="card stack">
-      <div class="grid2">
-        <label class="field"
-          ><span>{t('max_open')}</span><input
-            type="number"
-            min="1"
-            max="16"
-            bind:value={s.max_open_zones}
-            style="width:100%"
-          /></label
-        >
-        <label class="field"
-          ><span>{t('daily_cap')}</span><input
-            type="number"
-            min="1"
-            max="1440"
-            bind:value={s.daily_cap_minutes}
-            style="width:100%"
-          /></label
-        >
-      </div>
-    </div>
-
-    <h2><Icon name="globe" />{t('access')}</h2>
-    <div class="card stack">
-      <label class="check"><input type="checkbox" bind:checked={s.lan_no_login} />{t('lan_no_login')}</label>
-    </div>
-
-    <div class="row savebar">
-      <button class="primary grow" disabled={saving}><Icon name="check" />{t('save')}</button>
-    </div>
+    </details>
+    {#if dirty}<div class="row savebar">
+        <button class="primary grow" disabled={saving}><Icon name="check" />{t('save')}</button>
+      </div>{/if}
   </form>
 
-  <h2><Icon name="download" />{t('app')}</h2>
-  <div class="card stack small">
-    {#if install.installed}
-      <span class="chip ok">{t('installed')}</span>
-    {:else}
-      {#if install.canPrompt}
-        <div><button class="primary" onclick={promptInstall}>{t('install_app')}</button></div>
-      {:else if install.ios}
-        <div>{t('ios_steps')}</div>
+  <details class="setting">
+    <summary
+      ><Icon name="download" size={21} /><strong class="grow">{t('app')}</strong><Icon
+        name="right"
+        size={16}
+      /></summary
+    >
+    <div class="card stack small">
+      {#if install.installed}
+        <span class="chip ok">{t('installed')}</span>
       {:else}
-        <div>{t('android_steps')}</div>
+        {#if install.canPrompt}
+          <div><button class="primary" onclick={promptInstall}>{t('install_app')}</button></div>
+        {:else if install.ios}
+          <div>{t('ios_steps')}</div>
+        {:else}
+          <div>{t('android_steps')}</div>
+        {/if}
       {/if}
-    {/if}
-  </div>
-
-  <h2><Icon name="key" />{t('change_password')}</h2>
-  <form class="card stack" onsubmit={changePw}>
-    <label class="field"
-      ><span>{t('current_password')}</span><input
-        type="password"
-        bind:value={curPw}
-        autocomplete="current-password"
-        required
-      /></label
-    >
-    <label class="field"
-      ><span>{t('new_password')}</span><input
-        type="password"
-        bind:value={newPw}
-        autocomplete="new-password"
-        minlength="7"
-        required
-      /></label
-    >
-    <div><button>{t('change_password')}</button></div>
-  </form>
-
-  <h2><Icon name="download" />{t('backup')}</h2>
-  <div class="card row wrap-row">
-    <a class="btn grow" href="/api/backup" download><Icon name="download" />{t('download_backup')}</a>
-    <label class="btn grow"
-      ><Icon name="upload" />{t('restore')}<input
-        type="file"
-        accept="application/json,.json"
-        onchange={restore}
-        hidden
-      /></label
-    >
-  </div>
-
-  <h2><Icon name="chip" />{t('hardware')}</h2>
-  <div class="card small">
-    <div>{t('driver')}: <strong>{info.driver}</strong> · {t('outputs')}: {info.outputs}</div>
-    <div class="muted">
-      {t('version')}
-      {info.version}
-      {#if releaseDate}
-        <time datetime={releaseDate}
-          >({new Date(releaseDate).toLocaleDateString(locale(), { dateStyle: 'medium', timeZone: 'UTC' })})</time
-        >
-      {/if}
-      · {info.hostname} · {info.arch} · {info.go}
     </div>
-    <div><a href="/api/docs" target="_blank" rel="noopener">{t('api_docs')}</a></div>
-  </div>
+  </details>
+
+  <details class="setting">
+    <summary
+      ><Icon name="key" size={21} /><strong class="grow">{t('change_password')}</strong><Icon
+        name="right"
+        size={16}
+      /></summary
+    >
+    <form class="card stack" onsubmit={changePw}>
+      <label class="field"
+        ><span>{t('current_password')}</span><input
+          type="password"
+          bind:value={curPw}
+          autocomplete="current-password"
+          required
+        /></label
+      >
+      <label class="field"
+        ><span>{t('new_password')}</span><input
+          type="password"
+          bind:value={newPw}
+          autocomplete="new-password"
+          minlength="7"
+          required
+        /></label
+      >
+      <div><button>{t('change_password')}</button></div>
+    </form>
+  </details>
+
+  <details class="setting">
+    <summary
+      ><Icon name="download" size={21} /><strong class="grow">{t('backup')}</strong><Icon
+        name="right"
+        size={16}
+      /></summary
+    >
+    <div class="card row wrap-row">
+      <a class="btn grow" href="/api/backup" download><Icon name="download" />{t('download_backup')}</a>
+      <label class="btn grow"
+        ><Icon name="upload" />{t('restore')}<input
+          type="file"
+          accept="application/json,.json"
+          onchange={restore}
+          hidden
+        /></label
+      >
+    </div>
+  </details>
+
+  <details class="setting">
+    <summary
+      ><Icon name="chip" size={21} /><strong class="grow">{t('hardware')}</strong><span class="muted small"
+        >{info.outputs} {t('outputs')}</span
+      ><Icon name="right" size={16} /></summary
+    >
+    <div class="card small">
+      <div>{t('driver')}: <strong>{info.driver}</strong> · {t('outputs')}: {info.outputs}</div>
+      <div class="muted">
+        {t('version')}
+        {info.version}
+        {#if releaseDate}
+          <time datetime={releaseDate}
+            >({new Date(releaseDate).toLocaleDateString(locale(), { dateStyle: 'medium', timeZone: 'UTC' })})</time
+          >
+        {/if}
+        · {info.hostname} · {info.arch} · {info.go}
+      </div>
+      <div><a href="/api/docs" target="_blank" rel="noopener">{t('api_docs')}</a></div>
+    </div>
+  </details>
+  <div class="row logout"><button class="ghost" onclick={logout}><Icon name="logout" />{t('logout')}</button></div>
 {/if}
+
+<style>
+  .setting {
+    background: var(--surface);
+    padding: 0 15px;
+    box-shadow: var(--shadow);
+    border-bottom: 1px solid var(--line);
+  }
+  .setting:first-child,
+  .setting.feature {
+    border-radius: var(--radius);
+    margin-bottom: 12px;
+    background: linear-gradient(125deg, var(--surface), var(--accent-soft));
+  }
+  .feature summary {
+    min-height: 70px;
+    font-size: 1.04rem;
+  }
+  .setting:has(+ h2),
+  .setting:has(+ .logout) {
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+  .feature + .setting,
+  h2 + .setting {
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    list-style: none;
+    min-height: 52px;
+    font-size: 0.92rem;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary :global(.icon) {
+    color: var(--accent);
+  }
+  summary span {
+    max-width: 45%;
+    text-align: right;
+  }
+  details[open] summary :global(.icon:last-child) {
+    transform: rotate(90deg);
+  }
+  .setting .card {
+    padding: 10px 0 18px;
+    border: 0;
+    box-shadow: none;
+    background: none;
+  }
+  .logout {
+    justify-content: center;
+    margin-top: 12px;
+  }
+  .savebar {
+    margin-top: 12px;
+  }
+</style>

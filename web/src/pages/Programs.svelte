@@ -2,8 +2,10 @@
   import { onMount } from 'svelte'
   import { api, cache, loadPrograms, loadZones, type Program } from '../lib/api.svelte'
   import { t } from '../lib/i18n.svelte'
-  import { programSummary } from '../lib/format'
+  import { daySummary, startSummary, zoneSummary } from '../lib/format'
   import { toast, errMsg, go } from '../lib/ui.svelte'
+  import Plant from '../lib/Plant.svelte'
+  import Sunrise from '../lib/Sunrise.svelte'
   import Icon from '../lib/Icon.svelte'
 
   onMount(() => {
@@ -30,32 +32,22 @@
   }
 </script>
 
+<Sunrise title={t('programs')} />
 <header class="top">
-  <h1>{t('programs')}</h1>
-  <div class="row">
-    <div class="seg" role="group">
-      <button aria-pressed="true" aria-label={t('list_view')} title={t('list_view')}
-        ><Icon name="list" size={20} /></button
-      >
-      <button aria-pressed="false" aria-label={t('week_view')} title={t('week_view')} onclick={() => go('/week')}
-        ><Icon name="calendar" size={20} /></button
-      >
-    </div>
-    <button class="primary" onclick={() => go('/programs/new')}><Icon name="plus" />{t('new_program')}</button>
+  <div class="seg" role="group">
+    <button aria-pressed="true">{t('list_view')}</button>
+    <button aria-pressed="false" onclick={() => go('/week')}>{t('week')}</button>
   </div>
+  <button class="primary" onclick={() => go('/programs/new')}><Icon name="plus" size={18} />{t('new_program')}</button>
 </header>
 
 {#each cache.programs as p (p.id)}
   <div class="card">
     <div class="row spread" style="align-items:flex-start">
-      <span
-        class="zone-num"
-        style="background:{p.enabled ? 'var(--accent-soft)' : ''};color:{p.enabled ? 'var(--accent)' : ''}"
-        ><Icon name="calendar" /></span
-      >
+      <Plant zone={p.zones[0]?.zone_id} />
       <a class="grow" href={'#/programs/' + p.id} style="color:inherit;text-decoration:none">
         <div style="font-weight:600;font-size:1.05rem" class:muted={!p.enabled}>{p.name}</div>
-        <div class="small muted">{programSummary(p, cache.zones)}</div>
+        <div class="small muted">{daySummary(p)} · {startSummary(p.start_rule)}</div>
       </a>
       <input
         type="checkbox"
@@ -65,7 +57,8 @@
         title={p.enabled ? t('enabled') : t('disabled')}
       />
     </div>
-    <div class="row" style="margin-top:12px">
+    <div class="row small muted summary"><Icon name="clock" size={17} />{zoneSummary(p, cache.zones)}</div>
+    <div class="row actions">
       <button class="grow" onclick={() => runNow(p)}><Icon name="play" />{t('run_now')}</button>
       <a class="btn grow" href={'#/programs/' + p.id}><Icon name="edit" />{t('edit')}</a>
     </div>
@@ -73,3 +66,29 @@
 {:else}
   <p class="muted">—</p>
 {/each}
+
+<style>
+  .summary {
+    margin: 13px 0;
+  }
+  .actions {
+    border-top: 1px solid var(--line);
+    padding-top: 5px;
+    margin-bottom: -7px;
+  }
+  .actions > * {
+    color: var(--accent);
+    border: 0;
+    background: none;
+    padding: 6px;
+    border-radius: 0;
+    font-size: 0.86rem;
+  }
+  .actions a {
+    border-left: 1px solid var(--line);
+  }
+  .actions :global(.icon) {
+    width: 18px;
+    height: 18px;
+  }
+</style>

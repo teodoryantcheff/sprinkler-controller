@@ -3,6 +3,7 @@
   import { api, checkSession, session, startLive, stopLive, live, loadZones, loadPrograms } from './lib/api.svelte'
   import { t, setLang, i18n } from './lib/i18n.svelte'
   import { route, toastState, errMsg } from './lib/ui.svelte'
+  import Sunrise from './lib/Sunrise.svelte'
   import Home from './pages/Home.svelte'
   import Programs from './pages/Programs.svelte'
   import ProgramEdit from './pages/ProgramEdit.svelte'
@@ -65,8 +66,8 @@
   <div class="wrap muted">{error || t('loading')}</div>
 {:else if !session.loggedIn}
   <div class="wrap">
-    <form class="card stack" style="max-width:380px;margin:12vh auto 0" onsubmit={submit}>
-      <h1>{session.deviceName || 'Sprinkler'}</h1>
+    <Sunrise title={session.deviceName || 'Sprinkler'} />
+    <form class="card stack" style="max-width:380px;margin:16px auto" onsubmit={submit}>
       {#if session.setupRequired}
         <p class="muted small">{t('setup_title')}. {t('setup_hint')}</p>
       {/if}
@@ -81,7 +82,9 @@
         />
       </label>
       {#if error}<div class="chip bad">{error}</div>{/if}
-      <button class="primary big" disabled={busy}>{session.setupRequired ? t('create') : t('login')}</button>
+      <button class="primary big" style="width:100%" disabled={busy}
+        >{session.setupRequired ? t('create') : t('login')}</button
+      >
       <div class="row">
         <button type="button" class="ghost small" onclick={() => setLang(i18n.lang === 'en' ? 'bg' : 'en')}
           >{i18n.lang === 'en' ? 'Български' : 'English'}</button

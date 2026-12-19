@@ -5,6 +5,7 @@
   import { t, type Key } from '../lib/i18n.svelte'
   import { WEEKDAYS, dur, when, zoneName, clock } from '../lib/format'
   import { toast, errMsg, go } from '../lib/ui.svelte'
+  import Sunrise from '../lib/Sunrise.svelte'
   import Icon from '../lib/Icon.svelte'
 
   let { id }: { id: string } = $props()
@@ -227,13 +228,7 @@
   {/if}
 {/snippet}
 
-<header class="top">
-  <button class="icon-btn ghost round" aria-label={t('back')} title={t('back')} onclick={() => go('/programs')}
-    ><Icon name="back" size={26} /></button
-  >
-  <h1 class="grow ellipsis">{isNew ? t('new_program') : p.name}</h1>
-</header>
-
+<Sunrise back title={isNew ? t('new_program') : p.name} />
 {#if !loaded}
   <p class="muted">{error || t('loading')}</p>
 {:else}

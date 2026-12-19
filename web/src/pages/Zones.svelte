@@ -1,9 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api, cache, loadZones, live, type Zone, type RunView, type Settings } from '../lib/api.svelte'
+  import { displayRuns, remainingSeconds } from '../lib/schedule'
   import { t } from '../lib/i18n.svelte'
   import { dur } from '../lib/format'
   import { toast, errMsg } from '../lib/ui.svelte'
+  import Sunrise from '../lib/Sunrise.svelte'
+  import Plant from '../lib/Plant.svelte'
   import Icon from '../lib/Icon.svelte'
 
   let editing = $state<Zone | null>(null)
@@ -25,20 +28,21 @@
   })
 
   // The run (running, waiting or queued) of each zone, from the live state.
+  const { active, queued } = $derived(displayRuns(live.status?.runner))
   const runs = $derived.by(() => {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt by $derived, never mutated after
     const m = new Map<number, RunView>()
-    const r = live.status?.runner
-    for (const v of [...(r?.running || []), ...(r?.queue || [])]) if (!m.has(v.zone_id)) m.set(v.zone_id, v)
+    for (const v of [...active, ...queued]) if (!m.has(v.zone_id)) m.set(v.zone_id, v)
     return m
   })
-  const openCount = $derived(live.status?.runner.running.length ?? 0)
+  const openCount = $derived(active.length)
 
-  function left(r: RunView) {
-    if (r.state !== 'running') return r.remaining
-    return Math.max(0, (Date.parse(r.est_end) - (now + live.clockSkewMs)) / 1000)
-  }
-
+  let showDisabled = $state(false)
+  const disabledCount = $derived(cache.zones.filter((z) => !z.enabled && !runs.has(z.id)).length)
+  const visible = $derived(
+    cache.zones.filter((z) => (z.enabled || showDisabled || runs.has(z.id)) && runs.get(z.id)?.state !== 'running'),
+  )
+  const left = (r: RunView) => remainingSeconds(r, now + live.clockSkewMs)
   async function stop(r: RunView) {
     try {
       await api('POST', '/api/stop', { run_id: r.run_id })
@@ -98,68 +102,93 @@
   }
 </script>
 
+<Sunrise title={t('zones')} />
+{#if openCount}
+  <div class="card feature">
+    <div class="eyebrow">
+      <Icon name="droplet" size={16} />{maxOpen ? t('open_of', { n: openCount, max: maxOpen }) : t('running_now')}
+    </div>
+    {#each active as r (r.run_id)}
+      {@const z = cache.zones.find((zone) => zone.id === r.zone_id)}
+      <div class="row current">
+        <Plant zone={r.zone_id} />
+        <button class="ghost grow edit" disabled={!z} onclick={() => z && open(z)}
+          ><span
+            ><strong>{z?.name ?? '#' + r.zone_id}</strong>
+            {#if z}<span class="muted small" style="display:block"
+                >{t('zone')} {z.output_index + 1} · ≤ {z.max_minutes} {t('min')}</span
+              >{/if}</span
+          ></button
+        >
+        <strong class="tnum">{dur(left(r))}</strong>
+        <button class="icon-btn round danger" aria-label="{t('stop')} {z?.name}" onclick={() => stop(r)}
+          ><Icon name="stop" /></button
+        >
+      </div>
+      <div class="bar"><i style="width:{Math.max(0, 100 - (left(r) / r.seconds) * 100)}%"></i></div>
+    {/each}
+  </div>
+{/if}
 <header class="top">
-  <h1>{t('zones')}</h1>
-  {#if maxOpen}<span class="chip {openCount ? 'water' : ''} small">{t('open_of', { n: openCount, max: maxOpen })}</span
+  {#if openCount}<h2>{t('other_zones')}</h2>{:else if maxOpen}<span class="small muted"
+      >{t('open_of', { n: openCount, max: maxOpen })}</span
+    >{/if}
+  {#if disabledCount}<button
+      class="ghost small"
+      aria-pressed={showDisabled}
+      onclick={() => (showDisabled = !showDisabled)}
+      >{showDisabled ? t('hide_disabled') : t('disabled')} ({disabledCount})</button
     >{/if}
   {#if cache.zones.length < outputs}<button class="primary" onclick={() => open()}
       ><Icon name="plus" />{t('new_zone')}</button
     >{/if}
 </header>
 
-<div class="card">
-  <ul class="list">
-    {#each cache.zones as z (z.id)}
-      {@const r = runs.get(z.id)}
-      {@const rem = r ? left(r) : 0}
-      <li>
-        <div class="row">
-          <span class="zone-num" class:on={r?.state === 'running'}>{z.output_index + 1}</span>
-          <button
-            class="ghost grow"
-            style="justify-content:flex-start;text-align:left;padding:4px"
-            onclick={() => open(z)}
-          >
-            <span class="grow">
-              <span class:muted={!z.enabled} style="font-weight:600">{z.name}</span>
-              <span class="small muted" style="display:block">
-                {z.enabled ? '' : t('disabled') + ' · '}{z.group_id
-                  ? `${t('group')} ${z.group_id}`
-                  : t('parallel')}{z.ignore_rain ? ' · ' + t('ignore_rain') : ''}{z.uses_master
-                  ? ' · ' + t('uses_master')
-                  : ''} · ≤ {z.max_minutes}
-                {t('min')}
-              </span>
-            </span>
-            <Icon name="edit" size={20} />
-          </button>
-          {#if r}
-            {#if r.state === 'running'}
-              <span class="tnum" style="font-weight:600">{dur(rem)}</span>
-            {:else}
-              <span class="chip warn small">{t('waiting_slot')}</span>
-            {/if}
-            <button class="icon-btn round danger" onclick={() => stop(r)} aria-label={t('stop')} title={t('stop')}
-              ><Icon name="stop" /></button
-            >
-          {:else}
+{#if visible.length}<div class="card">
+    <ul class="list">
+      {#each visible as z (z.id)}
+        {@const r = runs.get(z.id)}
+
+        <li>
+          <div class="row">
+            <span class="zone-num">{z.output_index + 1}</span>
             <button
-              class="icon-btn round"
-              style="color:var(--water)"
-              onclick={() => test(z)}
-              disabled={!z.enabled}
-              aria-label={t('test_1min')}
-              title={t('test_1min')}><Icon name="play" /></button
+              class="ghost grow"
+              style="justify-content:flex-start;text-align:left;padding:4px"
+              onclick={() => open(z)}
             >
-          {/if}
-        </div>
-        {#if r && r.state === 'running'}
-          <div class="bar"><i style="width:{100 - (rem / r.seconds) * 100}%"></i></div>
-        {/if}
-      </li>
-    {/each}
-  </ul>
-</div>
+              <span class="grow">
+                <span class:muted={!z.enabled} style="font-weight:600">{z.name}</span>
+                <span class="small muted" style="display:block">
+                  {z.enabled ? '' : t('disabled') + ' · '}{z.group_id
+                    ? `${t('group_short')} ${z.group_id}`
+                    : t('parallel')}{z.ignore_rain ? ' · ' + t('ignore_rain') : ''}{z.uses_master
+                    ? ' · ' + t('uses_master')
+                    : ''} · ≤ {z.max_minutes}
+                  {t('min')}
+                </span>
+              </span>
+              <Icon name="edit" size={20} />
+            </button>
+            {#if r}
+              <span class="chip warn small">{t('waiting_slot')}</span>
+              <button class="icon-btn round danger" onclick={() => stop(r)} aria-label={t('stop')} title={t('stop')}
+                ><Icon name="stop" /></button
+              >
+            {:else}
+              <button
+                class="test"
+                onclick={() => test(z)}
+                disabled={!z.enabled}
+                aria-label={t('test_1min')}
+                title={t('test_1min')}><Icon name="play" size={17} />1 {t('min')}</button
+              >
+            {/if}
+          </div>
+        </li>
+      {/each}
+    </ul>
+  </div>{/if}
 
 <dialog bind:this={dialog}>
   {#if editing}
@@ -207,3 +236,46 @@
     </form>
   {/if}
 </dialog>
+
+<style>
+  .top {
+    margin: 8px 0;
+  }
+  .top h2 {
+    margin: 0;
+  }
+  .top button.ghost {
+    color: var(--accent);
+    padding: 4px;
+  }
+  .current {
+    margin-top: 10px;
+  }
+  .edit {
+    justify-content: flex-start;
+    text-align: left;
+    padding: 2px;
+  }
+  .test {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 0.77rem;
+    padding: 5px 10px;
+    gap: 4px;
+    border: none;
+    white-space: nowrap;
+  }
+  @media (max-width: 350px) {
+    .list .ghost :global(.icon) {
+      display: none;
+    }
+  }
+  .zone-num {
+    width: 34px;
+    height: 34px;
+    background: var(--bg);
+  }
+  li .small {
+    font-size: 0.77rem;
+  }
+</style>

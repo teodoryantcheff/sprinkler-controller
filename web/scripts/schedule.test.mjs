@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { editStartRule, localDateKey, weekDates } from '../src/lib/schedule.ts'
+import { displayRuns, remainingSeconds, editStartRule, localDateKey, weekDates } from '../src/lib/schedule.ts'
 
 test('existing rules preserve zero repeats and exact solar times', () => {
   const defaults = { kind: 'fixed', count: 1, offset_min: -30 }
@@ -22,4 +22,20 @@ test('seven controller calendar dates across both Sofia clock changes', () => {
     assert.equal(dates[1], tomorrow)
     assert.equal(dates[6], last)
   }
+})
+
+test('waiting lanes stay visible without counting as open valves', () => {
+  const waiting = { state: 'waiting', remaining: 120 }
+  const first = { state: 'running', remaining: 60, est_end: '2027-04-02T06:01:00Z' }
+  const second = { ...first, remaining: 50 }
+  const queued = { state: 'queued' }
+  assert.deepEqual(displayRuns({ running: [waiting, first, second], queue: [queued] }), {
+    active: [first, second],
+    queued: [waiting, queued],
+  })
+  const end = Date.parse(first.est_end)
+  assert.equal(remainingSeconds(waiting, end), 120)
+  assert.equal(remainingSeconds(first, end - 60900), 60)
+  assert.equal(remainingSeconds(first, end - 11200), 12)
+  assert.equal(remainingSeconds(first, end + 1000), 0)
 })

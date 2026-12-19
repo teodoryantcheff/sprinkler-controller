@@ -22,6 +22,7 @@ export function errMsg(e: unknown): string {
 export const route = $state({ path: location.hash.slice(1) || '/' })
 window.addEventListener('hashchange', () => {
   route.path = location.hash.slice(1) || '/'
+  window.scrollTo(0, 0)
 })
 
 export function go(path: string) {
@@ -31,9 +32,16 @@ export function go(path: string) {
 export type Theme = 'auto' | 'light' | 'dark'
 export const theme = $state<{ value: Theme }>({ value: (localStorage.getItem('theme') as Theme) || 'auto' })
 
+const prefersDark = window.matchMedia('(prefers-color-scheme: dark)')
+function updatePalette() {
+  const dark = theme.value === 'auto' ? prefersDark.matches : theme.value === 'dark'
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#101932' : '#bde6de')
+}
+prefersDark.addEventListener('change', updatePalette)
+
 export function applyTheme(v: Theme) {
   theme.value = v
   localStorage.setItem('theme', v)
-  if (v === 'auto') delete document.documentElement.dataset.theme
-  else document.documentElement.dataset.theme = v
+  updatePalette()
 }
