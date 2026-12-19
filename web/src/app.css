@@ -692,3 +692,110 @@ select {
     padding-inline: 9px;
   }
 }
+
+.login form {
+  max-width: 380px;
+  margin: 16px auto;
+}
+.brand {
+  display: none;
+}
+
+@media (min-width: 820px) {
+  :root {
+    --nav-h: 0px;
+    --topbar: 72px;
+    --page-width: 1360px;
+    --gutter: clamp(20px, 3vw, 40px);
+    --gap: clamp(16px, 1.8vw, 26px);
+    scroll-padding-block: calc(var(--topbar) + 16px) 90px;
+  }
+  .login {
+    display: grid;
+    align-content: center;
+    padding: 32px 0;
+    min-height: 100svh;
+    max-width: 460px;
+  }
+  .login form {
+    border-radius: 0 0 var(--radius) var(--radius);
+    max-width: none;
+    margin: 0;
+    padding: 32px;
+  }
+  .login form .row {
+    justify-content: center;
+  }
+  main.wrap {
+    max-width: var(--page-width);
+    padding-top: var(--gap);
+  }
+  nav.tabs {
+    position: sticky;
+    top: 0;
+    bottom: auto;
+    height: var(--topbar);
+    padding: 0 max(var(--gutter), calc((100% - var(--page-width)) / 2 + var(--gutter)));
+    align-items: center;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    gap: clamp(3px, 0.6vw, 10px);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin-right: auto;
+    gap: 9px;
+    font-weight: 700;
+    font-size: 1.25rem;
+    letter-spacing: -0.035em;
+    color: var(--accent);
+  }
+  nav.tabs a {
+    flex: none;
+    flex-direction: row;
+    max-width: none;
+    min-height: var(--tap);
+    gap: 7px;
+    padding: 6px clamp(9px, 1.25vw, 20px);
+    font-size: clamp(0.85rem, 1.25vw, 0.96rem);
+    border-radius: 24px;
+  }
+  nav.tabs a:hover {
+    background: var(--surface-2);
+  }
+  nav.tabs a[aria-current='page'] {
+    background: var(--accent-soft);
+  }
+  nav.tabs .pill {
+    width: auto;
+  }
+  nav.tabs .pill .icon {
+    width: 20px;
+    height: 20px;
+  }
+  .card {
+    padding: clamp(16px, 1.55vw, 22px);
+  }
+  .columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--gap);
+  }
+  .savebar {
+    justify-content: flex-end;
+    bottom: 16px;
+  }
+  .savebar .grow {
+    max-width: 220px;
+  }
+  .savebar .icon-btn {
+    margin-right: auto;
+  }
+  .actions > :is(button, a):hover,
+  .ghost:hover {
+    background: var(--accent-soft);
+  }
+}

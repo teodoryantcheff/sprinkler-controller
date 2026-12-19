@@ -219,111 +219,120 @@
       </select>
     </div>
   {/if}
-  <div class="card">
-    <div class="row spread">
-      <span class="eyebrow">{t('minutes_per_week')}</span>
-      <select
-        class="small"
-        style="width:auto"
-        bind:value={range}
-        onchange={() => {
-          selection = ''
-          loadWeeks()
-        }}
-        aria-label={t('minutes_per_week')}
-      >
-        {#each [6, 12, 26] as n}<option value={n}>{t('weeks_n', { n })}</option>{/each}
-      </select>
-    </div>
-    {#if weeks.length === 0}
-      <span class="muted">{t('no_watering_period')}</span>
-    {:else}
-      <div class="row metric">
-        <strong>{cell(mins(null, selected))} {t('min')}</strong><span class="muted small"
-          >{t('week_of')} {shortDate(selected)}</span
+  <div class="columns history">
+    <div class="card totals">
+      <div class="row spread">
+        <span class="eyebrow">{t('minutes_per_week')}</span>
+        <select
+          class="small"
+          style="width:auto"
+          bind:value={range}
+          onchange={() => {
+            selection = ''
+            loadWeeks()
+          }}
+          aria-label={t('minutes_per_week')}
         >
+          {#each [6, 12, 26] as n}<option value={n}>{t('weeks_n', { n })}</option>{/each}
+        </select>
       </div>
-      <!-- Keep the most recent Monday visible on narrow screens. -->
-      <div class="chart">
-        {#each bars as { week: w, total } (w)}
-          <button
-            class:chosen={selected === w}
-            aria-pressed={selected === w}
-            onclick={() => (selection = w)}
-            aria-label="{shortDate(w)} · {cell(total)} {t('min')}"
+      {#if weeks.length === 0}
+        <span class="muted">{t('no_watering_period')}</span>
+      {:else}
+        <div class="row metric">
+          <strong>{cell(mins(null, selected))} {t('min')}</strong><span class="muted small"
+            >{t('week_of')} {shortDate(selected)}</span
           >
-            {cell(total)}<i style="height:{(total / peak) * 75}px"></i>{shortDate(w)}</button
-          >
-        {/each}
-      </div>
-      {#if weekZones.length}<details>
-          <summary>{t('by_zone')}</summary>
-          <div style="overflow-x:auto">
-            <table>
-              <thead
-                ><tr
-                  ><th>{t('zone')}</th>{#each weekCols as w}<th class="num"
-                      >{new Date(w + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}</th
-                    >{/each}<th class="num">{t('sum')}</th></tr
-                ></thead
-              >
-              <tbody>
-                {#each weekZones as z}
-                  <tr
-                    ><td class="ellipsis" style="max-width:9em">{zoneName(cache.zones, z)}</td>{#each weekCols as w}<td
-                        class="num">{cell(mins(z, w))}</td
-                      >{/each}<td class="num"><strong>{cell(mins(z, null))}</strong></td></tr
-                  >
-                {/each}
-              </tbody>
-              <tfoot>
-                <tr
-                  ><th>{t('sum')}</th>{#each weekCols as w}<th class="num">{cell(mins(null, w))}</th>{/each}<th
-                    class="num">{cell(mins(null, null))}</th
-                  ></tr
+        </div>
+        <!-- Keep the most recent Monday visible on narrow screens. -->
+        <div class="chart">
+          {#each bars as { week: w, total } (w)}
+            <button
+              class:chosen={selected === w}
+              aria-pressed={selected === w}
+              onclick={() => (selection = w)}
+              aria-label="{shortDate(w)} · {cell(total)} {t('min')}"
+            >
+              {cell(total)}<i style="height:calc({total / peak} * var(--chart-height, 75px))"></i>{shortDate(w)}</button
+            >
+          {/each}
+        </div>
+        {#if weekZones.length}<details>
+            <summary>{t('by_zone')}</summary>
+            <div style="overflow-x:auto">
+              <table>
+                <thead
+                  ><tr
+                    ><th>{t('zone')}</th>{#each weekCols as w}<th class="num"
+                        >{new Date(w + 'T12:00:00').toLocaleDateString(locale(), {
+                          day: 'numeric',
+                          month: 'short',
+                        })}</th
+                      >{/each}<th class="num">{t('sum')}</th></tr
+                  ></thead
                 >
-              </tfoot>
-            </table>
-          </div>
-        </details>{/if}
-    {/if}
-  </div>
-
-  {#each grouped as g (g.day)}
-    <h2 style="margin-top:14px">{g.label}</h2>
-    <div class="card">
-      <ul class="list">
-        {#each g.runs as r (r.id)}
-          <li class="row spread">
-            <span class="tnum small muted" style="width:3.2em">{clock(r.start || r.planned_start, tz)}</span>
-            <span class="marker"><Plant zone={r.zone_id} /></span>
-            <div class="grow">
-              <strong class="ellipsis" style="display:block">{zoneName(cache.zones, r.zone_id)}</strong>
-              <div class="small muted ellipsis">
-                {programName(cache.programs, r.program_id)}{r.scale_pct !== 100
-                  ? ` · ${t('scaled')} ${r.scale_pct}%`
-                  : ''}
-              </div>
+                <tbody>
+                  {#each weekZones as z}
+                    <tr
+                      ><td class="ellipsis" style="max-width:9em">{zoneName(cache.zones, z)}</td
+                      >{#each weekCols as w}<td class="num">{cell(mins(z, w))}</td>{/each}<td class="num"
+                        ><strong>{cell(mins(z, null))}</strong></td
+                      ></tr
+                    >
+                  {/each}
+                </tbody>
+                <tfoot>
+                  <tr
+                    ><th>{t('sum')}</th>{#each weekCols as w}<th class="num">{cell(mins(null, w))}</th>{/each}<th
+                      class="num">{cell(mins(null, null))}</th
+                    ></tr
+                  >
+                </tfoot>
+              </table>
             </div>
-            <div style="text-align:right">
-              <div class="tnum">{dur(r.actual_seconds)}</div>
-              {#if r.outcome === 'done'}<span class="done"
-                  ><Icon name="check" label={t('outcome_done')} size={16} /></span
-                >{:else}<span class="chip small {outcomeClass(r.outcome)}">{t(('outcome_' + r.outcome) as Key)}</span
-                >{/if}
-            </div>
-          </li>
-        {/each}
-      </ul>
+          </details>{/if}
+      {/if}
     </div>
-  {:else}
-    <p class="muted">{t('no_runs')}</p>
-  {/each}
-  {#if more && runs.length}<div style="margin-top:12px">
-      <button style="width:100%" onclick={() => loadRuns(false)}><Icon name="history" />{t('load_more')}</button>
-    </div>{/if}
+
+    <div class="log">
+      {#each grouped as g (g.day)}
+        <h2>{g.label}</h2>
+        <div class="card">
+          <ul class="list">
+            {#each g.runs as r (r.id)}
+              <li class="row spread">
+                <span class="tnum small muted" style="width:3.2em">{clock(r.start || r.planned_start, tz)}</span>
+                <span class="marker"><Plant zone={r.zone_id} /></span>
+                <div class="grow">
+                  <strong class="ellipsis" style="display:block">{zoneName(cache.zones, r.zone_id)}</strong>
+                  <div class="small muted ellipsis">
+                    {programName(cache.programs, r.program_id)}{r.scale_pct !== 100
+                      ? ` · ${t('scaled')} ${r.scale_pct}%`
+                      : ''}
+                  </div>
+                </div>
+                <div style="text-align:right">
+                  <div class="tnum">{dur(r.actual_seconds)}</div>
+                  {#if r.outcome === 'done'}<span class="done"
+                      ><Icon name="check" label={t('outcome_done')} size={16} /></span
+                    >{:else}<span class="chip small {outcomeClass(r.outcome)}"
+                      >{t(('outcome_' + r.outcome) as Key)}</span
+                    >{/if}
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {:else}
+        <p class="muted">{t('no_runs')}</p>
+      {/each}
+      {#if more && runs.length}<div style="margin-top:12px">
+          <button style="width:100%" onclick={() => loadRuns(false)}><Icon name="history" />{t('load_more')}</button>
+        </div>{/if}
+    </div>
+  </div>
 {:else}
-  <div class="card">
+  <div class="card events">
     <ul class="list">
       {#each events as e (e.id)}
         <li class="row">
@@ -415,6 +424,7 @@
     font-size: 0.75rem;
   }
   h2 {
+    margin-top: 14px;
     font-size: 1rem;
   }
   @media (max-width: 360px) {
@@ -425,5 +435,25 @@
 
   .filters select {
     flex: 1 1 140px;
+  }
+
+  @media (min-width: 820px) {
+    .totals {
+      --chart-height: 140px;
+    }
+    .totals:not(:has(details[open])) {
+      position: sticky;
+      top: calc(var(--topbar) + 16px);
+    }
+    .log h2:first-child {
+      margin-top: 0;
+    }
+    .chart i {
+      width: clamp(24px, 55%, 48px);
+    }
+    .events li.row {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+    }
   }
 </style>

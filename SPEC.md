@@ -293,7 +293,7 @@ The interface answers three questions at a glance — what is running, what runs
 
 **Qualities**
 
-- Phone-first Sunrise layout from 320 px wide, with system sans-serif fonts and inline SVG landscapes. Installable as a PWA. Light and dark themes, with Auto following the device preference.
+- Phone-first Sunrise layout from 320 px wide, with system sans-serif fonts and inline SVG landscapes. At 820 px and up, navigation moves to the top and the dashboard, lists and forms use multiple columns. Installable as a PWA. Light and dark themes, with Auto following the device preference.
 - Live state over server-sent events; every action confirms with its result, never optimistic.
 - Login with password (argon2id) and a long-lived session cookie; optional LAN-only access without login.
 - HTTP always; HTTPS only with a certificate of your own (`[tls] listen`, `cert`, `key`). No built-in certificate authority: the one shipped at first was removed on 2026-11-10, since its key on the Pi could sign certificates for any site that trusting phones would accept.

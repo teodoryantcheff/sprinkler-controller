@@ -6,6 +6,7 @@
   let {
     title,
     home = false,
+    date = '',
     progress = 0,
     value = '',
     caption = '',
@@ -13,6 +14,7 @@
   }: {
     title: string
     home?: boolean
+    date?: string
     progress?: number
     value?: string
     caption?: string
@@ -29,6 +31,17 @@
     [274, 178, 35],
     [96, 204, 41],
     [106, 205, 26],
+    // The outer trees are visible in the wider desktop landscape.
+    [-129, 158, 66],
+    [-110, 150, 88],
+    [-98, 152, 49],
+    [-47, 166, 42],
+    [-36, 167, 57],
+    [409, 152, 56],
+    [423, 157, 41],
+    [475, 145, 85],
+    [492, 149, 63],
+    [504, 151, 42],
   ]
   const ridge = [
     [22, 111, 42],
@@ -61,11 +74,11 @@
       >
       <path id="cypress" d="M0-80Q-6-75-7-28Q-7-7 0-7Q13-6 0-80" />
     </defs>
-    <rect width="374" height={home ? 230 : 115} fill="url(#sky)" />
+    <rect x={home ? -160 : 0} width={home ? 694 : 374} height={home ? 230 : 115} fill="url(#sky)" />
     <g class="stars">
       {#each Array(48).keys() as i (i)}
         <circle
-          cx={(i * 137) % 374}
+          cx={home ? ((i * 137) % 694) - 160 : (i * 137) % 374}
           cy={(i * 41) % (home ? 118 : 73)}
           r={0.4 + (i % 3) * 0.25}
           fill="#ffefdc"
@@ -96,12 +109,21 @@
           stroke-linecap="round"
         />
       {/if}
-      <path fill="var(--mount)" d="M0 138Q41 110 67 138L145 185 214 197 285 157 343 129 374 114V310H0Z" />
-      <path fill="var(--far)" d="M0 149Q49 136 101 165T208 188Q259 182 298 158T374 141V310H0" />
-      <path fill="var(--tree)" d="M0 170Q65 139 142 184T305 174Q332 153 374 160V310H0" />
-      <path fill="var(--field)" d="M0 179Q93 190 185 187Q323 150 374 181V310H0" />
-      <path fill="var(--sunlit)" d="M0 170Q101 159 210 201L0 232Z" />
-      <path fill="var(--near)" d="M0 186Q73 164 160 194T374 167V310H0Z" />
+      <path
+        fill="var(--mount)"
+        d="M-160 116Q-88 84 0 138Q41 110 67 138L145 185 214 197 285 157 343 129 374 114Q448 81 534 118V310H-160Z"
+      />
+      <path
+        fill="var(--far)"
+        d="M-160 132Q-95 165 0 149Q49 136 101 165T208 188Q259 182 298 158T374 141Q455 155 534 109V310H-160"
+      />
+      <path
+        fill="var(--tree)"
+        d="M-160 127Q-73 136 0 170Q65 139 142 184T305 174Q332 153 374 160Q440 172 534 137V310H-160"
+      />
+      <path fill="var(--field)" d="M-160 158Q-49 140 0 179Q93 190 185 187Q323 150 374 181Q451 192 534 147V310H-160" />
+      <path fill="var(--sunlit)" d="M-160 175Q-58 191 0 170Q101 159 210 201L-160 232Z" />
+      <path fill="var(--near)" d="M-160 169Q-78 195 0 186Q73 164 160 194T374 167Q466 134 534 163V310H-160Z" />
       <path fill="var(--path)" d="M210 186Q262 195 198 206T166 249H127Q98 218 188 204T210 186Z" />
     {:else}
       <circle cx="251" cy="82" r="52" fill="url(#glow)" opacity=".78" /><circle
@@ -132,10 +154,10 @@
       />
     {/each}
     {#if home}
-      <path fill="var(--shade)" d="M0 179Q77 191 150 232Q291 183 374 177V310H0Z" />
+      <path fill="var(--shade)" d="M-160 157Q-72 161 0 179Q77 191 150 232Q291 183 374 177Q432 168 534 176V310H-160Z" />
       <path
         fill="var(--deep)"
-        d="M0 157Q16 158 24 182Q48 162 62 201Q96 191 109 219Q140 198 183 239Q229 203 259 217Q287 187 310 197Q333 169 348 185Q357 155 374 161V310H0Z"
+        d="M-160 134q24-2 33 32q34-30 52 16q17-12 37 2Q-22 146 0 157Q16 158 24 182Q48 162 62 201Q96 191 109 219Q140 198 183 239Q229 203 259 217Q287 187 310 197Q333 169 348 185Q357 155 374 161q25-9 37 14q23-19 42 5q20-39 49-20q8-30 32-27V310H-160Z"
       />
     {:else}
       <path
@@ -143,10 +165,10 @@
         d="M0 97Q20 88 38 107Q74 91 121 118Q202 135 257 113Q315 90 332 102Q353 82 374 85V120H0Z"
       />
     {/if}
-    {#each Array(home ? 90 : 48).keys() as i (i)}
-      {@const x = (i * 137) % 374}
+    {#each Array(home ? 144 : 48).keys() as i (i)}
+      {@const x = home ? ((i * 137) % 623) - 124 : (i * 137) % 374}
       {@const y = home
-        ? 187 + ((i * 17) % 34) + Math.sin(x / 119) * 40
+        ? 187 + ((i * i * 7) % 37) + Math.max(0, Math.sin(x / 119)) * 40
         : 103 + ((i * 11) % 13) + Math.sin(x / 119) * 16}
       {#if home}<path d="M{x} {y}l{(i % 5) - 2} 15" stroke="var(--near)" />{/if}
       <circle cx={x} cy={y} r={1 + (i % 3) * (home ? 0.61 : 0.38)} fill={['#f5c376', '#fce6b8', '#ec855f'][i % 3]} />
@@ -155,7 +177,9 @@
   <div class="row heading">
     {#if back}<a href="#/programs" aria-label={t('back')}><Icon name="back" /></a>{/if}
     {#if home}<Icon name="leaf" size={26} />{/if}
-    <h1 class="grow ellipsis" {title}>{title}</h1>
+    <h1 class="grow ellipsis" {title}>
+      <span>{title}</span>{#if home}<span class="date">{date}</span>{/if}
+    </h1>
     {#if live.connected}<span class="live">{t('live')}</span>{:else if session.loggedIn}<span class="offline"
         ><Icon name="wifioff" size={16} />{t('offline')}</span
       >{/if}
@@ -291,5 +315,78 @@
   }
   .dial .long {
     font-size: 9cqw;
+  }
+
+  .date {
+    display: none;
+  }
+  @media (min-width: 820px) {
+    :global(.login) header {
+      border-radius: var(--radius) var(--radius) 0 0;
+      overflow: hidden;
+      margin: 0;
+    }
+    :global(main) header {
+      margin: 0 0 18px;
+      aspect-ratio: auto;
+      height: 110px;
+      overflow: hidden;
+      border-radius: var(--radius);
+      background: linear-gradient(105deg, var(--sky), var(--mid) 68%, var(--low));
+    }
+    :global(main) header:not(.home) .scape {
+      inset: auto 0 0 auto;
+      width: 450px;
+      mask-image: linear-gradient(to right, transparent, black 44%);
+    }
+    :global(main) .heading {
+      padding: 0 var(--gap);
+      height: 100%;
+      gap: 14px;
+    }
+    :global(main) header:not(.home) h1 {
+      flex: 0 1 auto;
+      max-width: calc(100% - 380px);
+    }
+    :global(main) header.home {
+      aspect-ratio: auto;
+      height: 265px;
+      margin-bottom: 0;
+      border-radius: var(--radius) var(--radius) 0 0;
+    }
+    /* Extend the hills beyond the phone viewBox while keeping the dial circular. */
+    .home .scape {
+      width: 430px;
+      left: 50%;
+      transform: translateX(-50%);
+      overflow: visible;
+      clip-path: none;
+    }
+    .date {
+      display: block;
+    }
+    .home .heading {
+      height: auto;
+      padding-top: 20px;
+      gap: 8px;
+    }
+    .home h1 {
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+    .home h1 span:first-child,
+    .home .heading > :global(.icon) {
+      display: none;
+    }
+    .dial {
+      top: 156px;
+      font-size: 1rem;
+    }
+    .dial strong {
+      font-size: 3.1rem;
+    }
+    .dial .long {
+      font-size: 2.3rem;
+    }
   }
 </style>

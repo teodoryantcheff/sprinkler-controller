@@ -168,82 +168,84 @@
   <p class="muted">{t('loading')}</p>
 {:else}
   {#each days as d (d.key)}
-    <h2 class="row spread">
-      <span>{d.label}</span>
-      {#if d.seconds}<span class="small muted tnum">{dur(d.seconds)}</span>{/if}
-    </h2>
-    <div class="card">
-      <div class="track" aria-hidden="true">
-        {#each [6, 12, 18] as h}<i class="tick" style="left:{(h / 24) * 100}%"><span>{h}</span></i>{/each}
-        {#each d.starts as s (s.key)}
-          <button
-            class="seg-bar"
-            class:skipped={s.skipped || !!s.blocked}
-            class:overlap={s.overlap}
-            style={bar(s)}
-            tabindex="-1"
-            title={`${programName(cache.programs, s.programId)} ${clock(s.planned, tz)}`}
-            onclick={() => select(s)}
-          ></button>
-        {/each}
-      </div>
-      {#if d.starts.length === 0}
-        <div class="small muted" style="margin-top:8px">{t('nothing_planned')}</div>
-      {:else}
-        <ul class="list" style="margin-top:6px">
+    <section>
+      <h2 class="row spread">
+        <span>{d.label}</span>
+        {#if d.seconds}<span class="small muted tnum">{dur(d.seconds)}</span>{/if}
+      </h2>
+      <div class="card">
+        <div class="track" aria-hidden="true">
+          {#each [6, 12, 18] as h}<i class="tick" style="left:{(h / 24) * 100}%"><span>{h}</span></i>{/each}
           {#each d.starts as s (s.key)}
-            <li id={'start-' + s.key} class:sel={open === s.key}>
-              <div class="row spread">
-                <span class="dot" style="background:{color(s.programId)}"></span>
-                <button class="grow plain" onclick={() => select(s)} aria-expanded={open === s.key}>
-                  <div class="ellipsis" class:muted={s.skipped || !!s.blocked} class:strike={s.skipped}>
-                    <span class="tnum">{clock(s.planned, tz)}</span> · {programName(cache.programs, s.programId)}
-                  </div>
-                  {#if s.skipped || s.blocked}
-                    <div class="small ellipsis warn-text">
-                      {s.skipped ? t('skipped_by_you') : t(('outcome_' + s.blocked) as Key)}
-                    </div>
-                  {:else}
-                    <div class="small muted ellipsis">
-                      {zonesLabel(s)}{total(s) ? ` · ${dur(total(s))}` : ''}{s.to > s.from
-                        ? ` · → ${clock(new Date(s.to).toISOString(), tz)}`
-                        : ''}
-                    </div>
-                  {/if}
-                </button>
-                {#if s.overlap && !s.skipped && !s.blocked}
-                  <span class="chip small warn"><Icon name="alert" size={16} />{t('overlap')}</span>
-                {/if}
-                {#if s.skipped}
-                  <button class="small" disabled={busy} onclick={() => setSkip(s, false)}
-                    ><Icon name="play" size={18} />{t('unskip')}</button
-                  >
-                {:else}
-                  <button class="small" disabled={busy} onclick={() => setSkip(s, true)}
-                    ><Icon name="x" size={18} />{t('skip')}</button
-                  >
-                {/if}
-              </div>
-              {#if open === s.key}
-                <ul class="zones small">
-                  {#each s.runs as r (r.zone_id)}
-                    <li class="row spread">
-                      <span class="ellipsis grow">{zoneName(cache.zones, r.zone_id)}</span>
-                      {#if r.skip}
-                        <span class="muted">{t(('outcome_' + r.skip) as Key)}</span>
-                      {:else}
-                        <span class="tnum muted">{clock(r.est_start, tz)}</span>
-                        <span class="tnum" style="min-width:4.5em;text-align:right">{dur(r.seconds)}</span>
-                      {/if}
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </li>
+            <button
+              class="seg-bar"
+              class:skipped={s.skipped || !!s.blocked}
+              class:overlap={s.overlap}
+              style={bar(s)}
+              tabindex="-1"
+              title={`${programName(cache.programs, s.programId)} ${clock(s.planned, tz)}`}
+              onclick={() => select(s)}
+            ></button>
           {/each}
-        </ul>
-      {/if}
-    </div>
+        </div>
+        {#if d.starts.length === 0}
+          <div class="small muted" style="margin-top:8px">{t('nothing_planned')}</div>
+        {:else}
+          <ul class="list" style="margin-top:6px">
+            {#each d.starts as s (s.key)}
+              <li id={'start-' + s.key} class:sel={open === s.key}>
+                <div class="row spread">
+                  <span class="dot" style="background:{color(s.programId)}"></span>
+                  <button class="grow plain" onclick={() => select(s)} aria-expanded={open === s.key}>
+                    <div class="ellipsis" class:muted={s.skipped || !!s.blocked} class:strike={s.skipped}>
+                      <span class="tnum">{clock(s.planned, tz)}</span> · {programName(cache.programs, s.programId)}
+                    </div>
+                    {#if s.skipped || s.blocked}
+                      <div class="small ellipsis warn-text">
+                        {s.skipped ? t('skipped_by_you') : t(('outcome_' + s.blocked) as Key)}
+                      </div>
+                    {:else}
+                      <div class="small muted ellipsis">
+                        {zonesLabel(s)}{total(s) ? ` · ${dur(total(s))}` : ''}{s.to > s.from
+                          ? ` · → ${clock(new Date(s.to).toISOString(), tz)}`
+                          : ''}
+                      </div>
+                    {/if}
+                  </button>
+                  {#if s.overlap && !s.skipped && !s.blocked}
+                    <span class="chip small warn"><Icon name="alert" size={16} />{t('overlap')}</span>
+                  {/if}
+                  {#if s.skipped}
+                    <button class="small" disabled={busy} onclick={() => setSkip(s, false)}
+                      ><Icon name="play" size={18} />{t('unskip')}</button
+                    >
+                  {:else}
+                    <button class="small" disabled={busy} onclick={() => setSkip(s, true)}
+                      ><Icon name="x" size={18} />{t('skip')}</button
+                    >
+                  {/if}
+                </div>
+                {#if open === s.key}
+                  <ul class="zones small">
+                    {#each s.runs as r (r.zone_id)}
+                      <li class="row spread">
+                        <span class="ellipsis grow">{zoneName(cache.zones, r.zone_id)}</span>
+                        {#if r.skip}
+                          <span class="muted">{t(('outcome_' + r.skip) as Key)}</span>
+                        {:else}
+                          <span class="tnum muted">{clock(r.est_start, tz)}</span>
+                          <span class="tnum" style="min-width:4.5em;text-align:right">{dur(r.seconds)}</span>
+                        {/if}
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    </section>
   {/each}
 {/if}
 
@@ -264,7 +266,9 @@
   .tick span {
     position: absolute;
     top: -15px;
-    left: -6px;
+    left: 0;
+    transform: translateX(-50%);
+    white-space: nowrap;
     font-size: 0.7rem;
     font-style: normal;
     color: var(--muted);
@@ -319,5 +323,38 @@
   }
   .zones li {
     padding: 3px 0;
+  }
+
+  @media (min-width: 820px) {
+    section {
+      display: grid;
+      grid-template-columns: minmax(145px, 18%) 1fr;
+      gap: var(--gap);
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    h2 {
+      margin: 0;
+      font-size: 1rem;
+      align-items: start;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr);
+      gap: var(--gap);
+      padding-block: 12px;
+      align-items: center;
+    }
+    .plain {
+      flex: 1;
+    }
+    .plain .ellipsis {
+      white-space: normal;
+    }
+    .list li {
+      padding: 5px 0;
+    }
   }
 </style>

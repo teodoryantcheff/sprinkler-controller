@@ -65,9 +65,9 @@
 {#if !session.checked}
   <div class="wrap muted">{error || t('loading')}</div>
 {:else if !session.loggedIn}
-  <div class="wrap">
+  <div class="wrap login">
     <Sunrise title={session.deviceName || 'Sprinkler'} />
-    <form class="card stack" style="max-width:380px;margin:16px auto" onsubmit={submit}>
+    <form class="card stack" onsubmit={submit}>
       {#if session.setupRequired}
         <p class="muted small">{t('setup_title')}. {t('setup_hint')}</p>
       {/if}
@@ -93,6 +93,17 @@
     </form>
   </div>
 {:else}
+  <nav class="tabs" aria-label={t('main_nav')}>
+    <div class="brand">
+      <Icon name="leaf" size={30} /><span class="ellipsis">{session.deviceName || 'Sprinkler'}</span>
+    </div>
+    {#each tabs as tab}
+      <a href={'#' + tab.path} aria-current={section === tab.path ? 'page' : undefined}>
+        <span class="pill"><Icon name={tab.icon} size={28} /></span>
+        <span>{t(tab.key)}</span>
+      </a>
+    {/each}
+  </nav>
   <main class="wrap">
     {#if route.path === '/'}
       <Home />
@@ -112,14 +123,6 @@
       <p>{t('not_found')} <a href="#/">{t('home')}</a></p>
     {/if}
   </main>
-  <nav class="tabs" aria-label={t('main_nav')}>
-    {#each tabs as tab}
-      <a href={'#' + tab.path} aria-current={section === tab.path ? 'page' : undefined}>
-        <span class="pill"><Icon name={tab.icon} size={28} /></span>
-        <span>{t(tab.key)}</span>
-      </a>
-    {/each}
-  </nav>
   {#if !live.connected && live.status}
     <div class="toast" role="status">{t('offline')}</div>
   {/if}

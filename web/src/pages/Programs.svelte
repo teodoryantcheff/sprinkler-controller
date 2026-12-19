@@ -41,31 +41,33 @@
   <button class="primary" onclick={() => go('/programs/new')}><Icon name="plus" size={18} />{t('new_program')}</button>
 </header>
 
-{#each cache.programs as p (p.id)}
-  <div class="card">
-    <div class="row spread" style="align-items:flex-start">
-      <Plant zone={p.zones[0]?.zone_id} />
-      <a class="grow" href={'#/programs/' + p.id} style="color:inherit;text-decoration:none">
-        <div style="font-weight:600;font-size:1.05rem" class:muted={!p.enabled}>{p.name}</div>
-        <div class="small muted">{daySummary(p)} · {startSummary(p.start_rule)}</div>
-      </a>
-      <input
-        type="checkbox"
-        checked={p.enabled}
-        onchange={() => toggle(p)}
-        aria-label={t('enabled')}
-        title={p.enabled ? t('enabled') : t('disabled')}
-      />
+<div class="programs">
+  {#each cache.programs as p (p.id)}
+    <div class="card">
+      <div class="row spread" style="align-items:flex-start">
+        <Plant zone={p.zones[0]?.zone_id} />
+        <a class="grow" href={'#/programs/' + p.id} style="color:inherit;text-decoration:none">
+          <div style="font-weight:600;font-size:1.05rem" class:muted={!p.enabled}>{p.name}</div>
+          <div class="small muted">{daySummary(p)} · {startSummary(p.start_rule)}</div>
+        </a>
+        <input
+          type="checkbox"
+          checked={p.enabled}
+          onchange={() => toggle(p)}
+          aria-label={t('enabled')}
+          title={p.enabled ? t('enabled') : t('disabled')}
+        />
+      </div>
+      <div class="row small muted summary"><Icon name="clock" size={17} />{zoneSummary(p, cache.zones)}</div>
+      <div class="row actions">
+        <button class="grow" onclick={() => runNow(p)}><Icon name="play" />{t('run_now')}</button>
+        <a class="btn grow" href={'#/programs/' + p.id}><Icon name="edit" />{t('edit')}</a>
+      </div>
     </div>
-    <div class="row small muted summary"><Icon name="clock" size={17} />{zoneSummary(p, cache.zones)}</div>
-    <div class="row actions">
-      <button class="grow" onclick={() => runNow(p)}><Icon name="play" />{t('run_now')}</button>
-      <a class="btn grow" href={'#/programs/' + p.id}><Icon name="edit" />{t('edit')}</a>
-    </div>
-  </div>
-{:else}
-  <p class="muted">—</p>
-{/each}
+  {:else}
+    <p class="muted">—</p>
+  {/each}
+</div>
 
 <style>
   .summary {
@@ -90,5 +92,28 @@
   .actions :global(.icon) {
     width: 18px;
     height: 18px;
+  }
+
+  @media (min-width: 820px) {
+    .programs {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+      gap: var(--gap);
+    }
+    .programs .card {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .actions {
+      margin-top: auto;
+    }
+    .summary {
+      line-height: 1.55;
+      align-items: flex-start;
+    }
+    .summary :global(.icon) {
+      margin-top: 2px;
+    }
   }
 </style>

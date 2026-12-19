@@ -102,6 +102,12 @@ A full SD card image backup is at `/home/teo/backups/sprinklerpi-2026-11-07.img.
 - Web UI in `web/` (Svelte + TypeScript), built output embedded via `go:embed`; no CDN assets; keep it under 150 KB gzipped.
 - Run `make check` (lint, vet, test, govulncheck, svelte-check) before calling work done.
 
+## UI changes
+
+- Implement every UI change for both mobile and desktop in the same task, without waiting for a separate request. Only limit the scope to one layout when the user explicitly asks.
+- Follow the Sunrise layout in `SPEC.md`. Keep controls usable on phones from 320 px wide. From 820 px, use top navigation and make use of the available width with side-by-side content where it helps.
+- Verify affected screens and interactions in the local simulator at phone and desktop widths. Check both sides of the layout breakpoint, light and dark themes, and English and Bulgarian labels for clipping or overflow.
+
 ## Formatting and linting
 
 - Go: `gofumpt` + `goimports` (local prefix `sprinkler`) and `golangci-lint` v2 with the config in `.golangci.yml` (standard set plus gosec, errorlint, revive, bodyclose, sqlclosecheck, rowserrcheck, misspell, unconvert, nolintlint). `govulncheck` for vulnerabilities.

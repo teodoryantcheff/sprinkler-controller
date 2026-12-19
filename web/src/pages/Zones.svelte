@@ -144,7 +144,7 @@
     >{/if}
 </header>
 
-{#if visible.length}<div class="card">
+{#if visible.length}<div class="card zone-list">
     <ul class="list">
       {#each visible as z (z.id)}
         {@const r = runs.get(z.id)}
@@ -277,5 +277,36 @@
   }
   li .small {
     font-size: 0.77rem;
+  }
+
+  @media (min-width: 820px) {
+    .zone-list {
+      background: none;
+      border: none;
+      padding: 0;
+      box-shadow: none;
+    }
+    .zone-list .list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px var(--gap);
+    }
+    .zone-list li {
+      padding: 18px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    .zone-num {
+      background: var(--accent-soft);
+      color: var(--accent);
+      width: 44px;
+      height: 44px;
+    }
+    li .small,
+    .test {
+      font-size: 0.85rem;
+    }
   }
 </style>
